@@ -57,6 +57,11 @@ class FeedTest(unittest.TestCase):
                 got = self.feed({"adsb.lol": first, "adsb.fi": plane(23, 118)}, [100]).get("CPA1")
                 self.assertEqual((got["source"], got["age_seconds"], got["speed_kmh"]), ("adsb.fi", 5, 741))
 
+    def test_a_failure_is_logged_with_its_reason(self):
+        with self.assertLogs("app.position", "WARNING") as logs:
+            self.feed({"adsb.lol": OSError("HTTP Error 429"), "adsb.fi": plane(23, 118)}, [100]).get("CPA1")
+        self.assertIn("adsb.lol failed for CPA1: HTTP Error 429", logs.output[0])
+
     def test_last_sighting_is_kept_with_its_age(self):
         replies, clock = {"adsb.lol": plane(23, 118), "adsb.fi": {"ac": []}}, [100]
         feed = self.feed(replies, clock)

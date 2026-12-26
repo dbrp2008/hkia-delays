@@ -6,12 +6,15 @@ on land, so a plane over an ocean is often invisible: the last place it was seen
 is remembered for that.
 """
 import json
+import logging
 import math
 import threading
 import time
 from datetime import datetime, timedelta
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+log = logging.getLogger(__name__)      # shows up in Render's Logs tab
 
 HKG = (22.309, 113.915)
 SOURCES = (
@@ -118,7 +121,11 @@ class PositionFeed:
             self.asked[name] = self.clock()
             try:
                 planes = self.fetcher(url + quote(callsign))["ac"] or []
-            except (OSError, ValueError, KeyError, TypeError):
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                # A "too many requests" reply may say how long to wait.
+                wait_asked = getattr(error, "headers", None) and error.headers.get("Retry-After")
+                log.warning("position: %s failed for %s: %s%s", name, callsign, error,
+                            f" (retry after {wait_asked} s)" if wait_asked else "")
                 self.resting[name] = self.clock() + REST_AFTER_FAILURE
                 continue
             replied = True
