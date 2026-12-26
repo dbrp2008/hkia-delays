@@ -36,7 +36,7 @@ function typical(minutes: number | null) {
   return `${duration(minutes)} late`
 }
 
-export function FlightCard({ flight }: { flight: Flight }) {
+export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight: string) => void }) {
   const { stats, airline } = flight
   const departure = flight.direction === "departure"
   const verb = departure ? "Left" : "Arrived"
@@ -101,7 +101,7 @@ export function FlightCard({ flight }: { flight: Flight }) {
           </>
         )}
 
-        {flight.incoming && <IncomingFlight incoming={flight.incoming} departs={flight.scheduled} />}
+        {flight.incoming && <IncomingFlight incoming={flight.incoming} departs={flight.scheduled} onPick={onPick} />}
 
         {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
 

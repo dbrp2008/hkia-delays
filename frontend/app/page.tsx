@@ -50,6 +50,14 @@ export default function Page() {
     }
   }
 
+  // Used when a flight is picked from the rankings or from another flight's result.
+  function open(flight: string) {
+    setView("search")
+    setText(flight)
+    lookUp(flight)
+    window.scrollTo(0, 0)
+  }
+
   return (
     <main className="mx-auto max-w-3xl px-5 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -74,14 +82,7 @@ export default function Page() {
       <WarningBanner />
 
       {view === "rankings" && (
-        <Rankings
-          onPick={(flight) => {
-            setView("search")
-            setText(flight)
-            lookUp(flight)
-            window.scrollTo(0, 0)
-          }}
-        />
+        <Rankings onPick={open} />
       )}
 
       <div hidden={view !== "search"}>
@@ -146,7 +147,7 @@ export default function Page() {
         )}
         {search.state === "found" &&
           search.flights.map((flight) => (
-            <FlightCard key={`${flight.direction}-${flight.cargo}-${flight.flight_no}`} flight={flight} />
+            <FlightCard key={`${flight.direction}-${flight.cargo}-${flight.flight_no}`} flight={flight} onPick={open} />
           ))}
       </div>
 
