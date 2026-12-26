@@ -4,7 +4,7 @@ A web app, still being built, that shows how often a flight to or from Hong Kong
 
 ## Status
 
-Only the data collector exists so far. There is no app, database or daily job yet.
+The data collector, delay calculation, database loader and daily job are written. The web app is not built yet.
 
 ## Collect the data
 
