@@ -10,6 +10,7 @@ from pathlib import Path
 from flask import Flask, g, jsonify, request, send_from_directory
 
 from app.airline_codes import load as load_airline_codes, two_letter
+from app.airport_names import label, load as load_airport_names
 from app.flight_number import PATTERN, normalise
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
@@ -62,6 +63,10 @@ def create_app(query=database_query, live_feed=None, warnings=None):
     app = Flask(__name__, static_folder=None)
     warnings = warnings or Warnings()
     airline_codes = load_airline_codes()
+    airports = load_airport_names()
+
+    def named(codes):
+        return [label(code, airports) for code in codes]
     if live_feed is None and os.environ.get("LIVE_STATUS") == "on":
         live_feed = LiveFeed()
 
@@ -103,7 +108,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
                 "direction": direction,
                 "cargo": is_cargo,
                 "flight_no": latest["flight_no"],
-                "places": latest["places"],
+                "places": named(latest["places"]),
                 "scheduled": latest["scheduled_time"].strftime("%H:%M"),
                 "stats": summarise(group),
                 "airline": None,
@@ -152,6 +157,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
             return jsonify(error="format"), 400
         rows = query(RANKING_ROWS, direction=direction, cargo=cargo == "true",
                      since=since(), minimum=MIN_RANKED)
+        rows = [{**row, "place": ", ".join(named(row["place"].split(", ")))} for row in rows]
         worst, best = rank(rows, sort)
         return jsonify(ranked=len(rows), minimum=MIN_RANKED, worst=worst, best=best)
 

@@ -59,5 +59,6 @@ python -m unittest
 - Flights: Airport Authority Hong Kong, published on [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info) under its [terms and conditions](https://data.gov.hk/en/terms-and-conditions).
 - Weather warnings: [Hong Kong Observatory](https://www.hko.gov.hk/en/abouthko/opendata_intro.htm).
 - Weather used in the model test: [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/).
+- Airport city names: [OurAirports](https://ourairports.com/data/).
 
 This project is not affiliated with any of them.
