@@ -132,7 +132,8 @@ class PositionFeed:
                 planes = self.fetcher(url + quote(callsign))["ac"] or []
             except (OSError, ValueError, KeyError, TypeError) as error:
                 # A "too many requests" reply may say how long to wait.
-                wait_asked = getattr(error, "headers", None) and error.headers.get("Retry-After")
+                headers = getattr(error, "headers", None)   # only web errors have them
+                wait_asked = headers.get("Retry-After") if headers else None
                 log.warning("position: %s failed for %s: %s%s (adsb.lol key %s)", name, callsign, error,
                             f" (retry after {wait_asked} s)" if wait_asked else "",
                             "set" if adsb_lol_key() else "not set")
