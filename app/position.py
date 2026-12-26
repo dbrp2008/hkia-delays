@@ -25,6 +25,7 @@ SOURCES = (
 KEEP_SEEN = 30              # seconds an answer is shared between visitors
 KEEP_UNSEEN = 60
 REST_AFTER_FAILURE = 60     # adsb.fi may block an address that keeps failing
+# A source that says how long to wait is rested for that long instead.
 GAP = 1.1                   # adsb.fi allows one request a second
 FORGET_AFTER = 16 * 3600    # about the longest flight into Hong Kong
 KMH_PER_KNOT = 1.852
@@ -138,7 +139,9 @@ class PositionFeed:
                             f" (retry after {wait_asked} s)" if wait_asked else "",
                             "set" if adsb_lol_key() else "not set")
                 why_not.append(f"{name} failed")
-                self.resting[name] = self.clock() + REST_AFTER_FAILURE
+                asked_for = str(wait_asked or "")
+                rest = int(asked_for) if asked_for.isdigit() else REST_AFTER_FAILURE
+                self.resting[name] = self.clock() + rest
                 continue
             replied = True
             for plane in planes:

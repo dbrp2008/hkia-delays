@@ -3,6 +3,7 @@ import os
 import unittest
 from datetime import datetime
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from app.position import HKG, PositionFeed, airborne, along, download, track
 from collect import HKT
@@ -58,6 +59,14 @@ class FeedTest(unittest.TestCase):
             with self.subTest(first=first):
                 got = self.feed({"adsb.lol": first, "adsb.fi": plane(23, 118)}, [100]).get("CPA1")
                 self.assertEqual((got["source"], got["age_seconds"], got["speed_kmh"]), ("adsb.fi", 5, 741))
+
+    def test_rests_only_as_long_as_it_is_asked_to(self):
+        busy = HTTPError("url", 429, "Too Many Requests", {"Retry-After": "2"}, None)
+        replies, clock = {"adsb.lol": busy, "adsb.fi": plane(23, 118)}, [100]
+        feed = self.feed(replies, clock)
+        self.assertEqual(feed.get("CPA1")["source"], "adsb.fi")
+        replies["adsb.lol"], clock[0] = plane(23, 118), 103
+        self.assertEqual(feed.get("CPA2")["source"], "adsb.lol")
 
     def test_a_failure_is_logged_with_its_reason(self):
         with self.assertLogs("app.position", "WARNING") as logs:
