@@ -8,6 +8,8 @@ then flies back to it. Airlines number their pairs differently (Thai: 638 then
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
+from app.chance import EDGES, band, time_left
+
 # Airlines based in Hong Kong can send a plane anywhere next, so don't guess.
 BASED_HERE = {"CX", "UO", "HX", "HB"}
 MIN_TURN = timedelta(minutes=40)    # too little time to be the same plane
@@ -90,7 +92,14 @@ def incoming(rows, flight_no):
         "ground_minutes": round((scheduled(latest_departure) - scheduled(latest_arrival)).total_seconds() / 60),
         "after_late": {"late": 0, "total": 0},      # incoming was 30+ late
         "otherwise": {"late": 0, "total": 0},
+        "bands": [[0, 0] for _ in range(len(EDGES) + 1)],   # late, total by time on the ground
     }
+    for arrival, departure in pairs:
+        if arrival["delay_minutes"] is None or departure["delay_minutes"] is None:
+            continue
+        counts = result["bands"][band(time_left(arrival, departure))]
+        counts[0] += departure["delay_minutes"] >= LATE
+        counts[1] += 1
     for arrival, departure in matched:
         if arrival["delay_minutes"] is None or departure["delay_minutes"] is None:
             continue

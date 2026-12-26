@@ -1,6 +1,7 @@
 // Everything shown for one flight in one direction.
+import { Chance } from "@/components/chance"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
-import { LiveStatus } from "@/components/live-status"
+import { LiveStatus, useLive } from "@/components/live-status"
 import { Stat } from "@/components/stat"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -24,6 +25,7 @@ export type Flight = {
   }
   airline: { code: string; counted: number; late30: number } | null
   incoming: Incoming | null
+  chance: number // of being 30+ minutes late, going by past records
   leg?: 1 | 2 // set when the flight carries on under the same number
   redirected_from?: string // the codeshare number that was typed
 }
@@ -41,6 +43,8 @@ function typical(minutes: number | null) {
 export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight: string) => void }) {
   const { stats, airline } = flight
   const departure = flight.direction === "departure"
+  const live = useLive(flight.flight_no, flight.direction, flight.cargo)
+  const inbound = useLive(flight.incoming?.flight_no, "arrival", false)
   const verb = departure ? "Left" : "Arrived"
   // One scale for the whole chart: late bars go up from zero, early bars go down.
   // The top is at least 30 minutes, so tiny delays don't look dramatic.
@@ -71,8 +75,16 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
           </p>
         </div>
 
-        <LiveStatus number={flight.flight_no} direction={flight.direction} cargo={flight.cargo} />
+        <LiveStatus live={live} />
 
+        <Chance
+          direction={flight.direction}
+          chance={flight.chance}
+          fewRecords={airline !== null}
+          incoming={flight.incoming}
+          live={live}
+          inbound={inbound}
+        />
 
         {airline ? (
           <div className="space-y-2">
@@ -115,6 +127,7 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
             departs={flight.scheduled}
             onPick={onPick}
             sameNumber={flight.incoming.flight_no === flight.flight_no}
+            live={inbound}
           />}
 
         {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}

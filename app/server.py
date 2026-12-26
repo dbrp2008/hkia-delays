@@ -9,6 +9,7 @@ from pathlib import Path
 from flask import Flask, g, jsonify, request, send_from_directory
 
 from app.airline_codes import load as load_airline_codes, two_letter
+from app.chance import EDGES, band_chances, base_chance, load as load_chance_bands
 from app.airport_names import label, load as load_airport_names, route
 from app.daily import REFRESH_DAYS
 from app.flight_number import normalise
@@ -68,6 +69,17 @@ AIRLINE_ROWS = """
 """
 
 
+# How often flights of one kind were 30+ late: all of them, and one airline's.
+TYPICAL = """
+    SELECT count(delay_minutes) AS counted,
+           count(*) FILTER (WHERE delay_minutes >= 30) AS late30,
+           count(delay_minutes) FILTER (WHERE airline = :airline) AS airline_counted,
+           count(*) FILTER (WHERE airline = :airline AND delay_minutes >= 30) AS airline_late30
+    FROM flights
+    WHERE direction = :direction AND is_cargo = :cargo AND service_date >= :since
+"""
+
+
 def database_query(sql, **params):
     """Run one query and return dicts. One connection is shared per web request."""
     if "db" not in g:
@@ -87,6 +99,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
     warnings = warnings or Warnings()
     airline_codes = load_airline_codes()
     airports = load_airport_names()
+    everyone_by_band = load_chance_bands()
     if live_feed is None and os.environ.get("LIVE_STATUS") == "on":
         live_feed = LiveFeed()
 
@@ -149,6 +162,12 @@ def create_app(query=database_query, live_feed=None, warnings=None):
             # The number typed can be a codeshare: another airline's number for this flight.
             if normalise(latest["flight_no"]) != number:
                 result["redirected_from"] = " ".join(split(number))
+            typical = query(TYPICAL, airline=latest["airline"], direction=direction,
+                            cargo=is_cargo, since=since())[0]
+            result["chance"] = base_chance(
+                (result["stats"]["late30"], result["stats"]["counted"]),
+                (typical["airline_late30"], typical["airline_counted"]),
+                (typical["late30"], typical["counted"]))
             result["incoming"] = None
             if direction == "departure" and not is_cargo:
                 prefix = latest["flight_no"].split()[0] + " %"
@@ -156,6 +175,8 @@ def create_app(query=database_query, live_feed=None, warnings=None):
                 found = incoming(others, latest["flight_no"])
                 if found:
                     found["place"] = route(found.pop("places"), "arrival", airports)
+                    found["edges"] = EDGES
+                    found["chances"] = band_chances(found.pop("bands"), result["chance"], everyone_by_band)
                 result["incoming"] = found
             results.append(result)
         # A number that lands and then carries on gets one heading over its two records.

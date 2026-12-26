@@ -1,5 +1,6 @@
 // The arrival that probably brings the plane for a departure, and what that has meant.
 import { IncomingToday } from "@/components/incoming-today"
+import type { Live } from "@/components/live-status"
 import { duration } from "@/lib/duration"
 
 type Count = { late: number; total: number }
@@ -11,13 +12,21 @@ export type Incoming = {
   ground_minutes: number
   after_late: Count
   otherwise: Count
+  edges: number[] // where the bands of minutes on the ground start
+  chances: number[] // the chance of leaving late in each band
 }
 
 const times = (count: Count) => `${count.late} of ${count.total} ${count.total === 1 ? "time" : "times"}`
 
-type Props = { incoming: Incoming; departs: string; onPick: (flight: string) => void; sameNumber: boolean }
+type Props = {
+  incoming: Incoming
+  departs: string
+  onPick: (flight: string) => void
+  sameNumber: boolean
+  live: Live | "failed" | null // the incoming flight's status
+}
 
-export function IncomingFlight({ incoming, departs, onPick, sameNumber }: Props) {
+export function IncomingFlight({ incoming, departs, onPick, sameNumber, live }: Props) {
   const { after_late, otherwise } = incoming
 
   return (
@@ -37,7 +46,7 @@ export function IncomingFlight({ incoming, departs, onPick, sameNumber }: Props)
         from{" "}
         {incoming.place}, due {incoming.scheduled}, {duration(incoming.ground_minutes)} before this one.
       </p>
-      <IncomingToday number={incoming.flight_no} departs={departs} arrives={incoming.scheduled} />
+      <IncomingToday number={incoming.flight_no} departs={departs} arrives={incoming.scheduled} live={live} />
       {after_late.total > 0 ? (
         <p className="font-bold">
           When it arrived 30+ minutes late, this flight left 30+ minutes late {times(after_late)}.

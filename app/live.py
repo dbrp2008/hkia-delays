@@ -70,7 +70,13 @@ def describe(block_date, scheduled, status):
         state, minutes = "waiting", None
     else:
         state, minutes = "other", None      # Boarding, Final Call and so on
-    return {"state": state, "time": first_time, "minutes": minutes, "status": status}
+    # For the delay chance: how late the plane is arriving, as far as is known.
+    # A landing time is a little before the gate time, but it is close.
+    arriving = minutes
+    if state == "landed":
+        arriving = delay_minutes(block_date, scheduled, status.replace("Landed", "Dep"))
+    return {"state": state, "time": first_time, "minutes": minutes, "status": status,
+            "arrival_minutes": arriving}
 
 
 def find(data, number):

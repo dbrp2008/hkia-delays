@@ -1,20 +1,11 @@
 // Today's status of the incoming flight. Shows nothing if live status is off.
-import { useEffect, useState } from "react"
 import { colour, sentence, type Live } from "@/components/live-status"
 
 // departs: this departure's usual time. arrives: the incoming flight's usual time.
-export function IncomingToday({ number, departs, arrives }: { number: string; departs: string; arrives: string }) {
-  const [live, setLive] = useState<Live | null>(null)
+type Props = { number: string; departs: string; arrives: string; live: Live | "failed" | null }
 
-  useEffect(() => {
-    const query = new URLSearchParams({ number, direction: "arrival", cargo: "false" })
-    fetch(`/api/live?${query}`)
-      .then((reply) => (reply.ok ? reply.json() : null))
-      .then(setLive)
-      .catch(() => setLive(null)) // the Today box already says when the feed is down
-  }, [number])
-
-  if (!live) return null
+export function IncomingToday({ number, departs, arrives, live }: Props) {
+  if (!live || live === "failed") return null // the live status box says when the feed is down
 
   // A plane that stays overnight arrived the day before a departure that hasn't left yet.
   const day = new Date(`${live.today}T00:00:00Z`)

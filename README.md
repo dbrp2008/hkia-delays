@@ -10,17 +10,20 @@ A web app that shows how often a flight to or from Hong Kong International Airpo
 - Keeps departures and arrivals, and passenger and cargo flights, apart.
 - When a flight number lands and then carries on, shows both legs under one "via Hong Kong" heading.
 - For visiting airlines, shows the likely incoming flight and how often a late arrival made the departure late. The match is inferred from the timetable. With live status on, it also shows today's status of that flight.
+- Gives a chance of being 30+ minutes late from past records. For a visiting airline's departure, it updates on the day from how long the incoming flight leaves the plane on the ground.
 - Ranks the most and least delayed flights, by share of late flights (30+ minutes for the most delayed, 15+ for the least) or by average delay.
 - Shows a banner when the Hong Kong Observatory has a typhoon, rainstorm or thunderstorm warning in force.
 - Collects new flight data every day. Yesterday appears first, marked as still updating, and is refreshed on later runs.
 
-Today's live flight status is built but switched off on the public site.
+Shows today's status from the airport's live feed, which may be wrong or delayed.
 
 ## Limits
 
 - About 3 months of history, which is less than one season.
 - "Departure time" may mean leaving the gate or taking off. The data doesn't say.
 - I tested whether a model using airport weather could predict 30+ minute delays better than each flight's past record. It didn't reliably, so the site doesn't use one.
+- The delay chance is an estimate. On 3 weeks it hadn't seen, passenger flights without an incoming flight were late a few points more often than it said. The test of the on-the-day update used real arrival times, so it will do worse with the airport's estimates.
+- The table of how departures fare by time on the ground (`app/chance_bands.json`) is a snapshot.
 
 ## How it works
 
@@ -54,6 +57,13 @@ The first saves one JSON file per day and feed under `data/raw/`. The second loa
 
 ```
 python -m unittest
+```
+
+To test the delay chance on days it hasn't seen, and to rebuild its table (both need the saved flight files):
+
+```
+python -m app.check_chance
+python -m app.chance
 ```
 
 ## Data sources

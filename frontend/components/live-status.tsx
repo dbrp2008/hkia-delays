@@ -9,6 +9,7 @@ export type Entry = {
   time: string | null
   minutes: number | null
   status: string
+  arrival_minutes: number | null // as minutes, but also set once a flight has landed
 }
 
 export type Live = { today: string; checked: string; flights: Entry[] }
@@ -58,19 +59,26 @@ export function colour(entry: Entry) {
   return ""
 }
 
-export function LiveStatus({ number, direction, cargo }: { number: string; direction: string; cargo: boolean }) {
-  const [live, setLive] = useState<Live | "failed" | null>(null)
+// null while loading or if live status is switched off. No number means don't ask.
+export function useLive(number: string | undefined, direction: string, cargo: boolean) {
+  const [reply, setReply] = useState<{ query: string; live: Live | "failed" } | null>(null)
+  const query = number ? new URLSearchParams({ number, direction, cargo: String(cargo) }).toString() : ""
 
   useEffect(() => {
-    const query = new URLSearchParams({ number, direction, cargo: String(cargo) })
+    if (!query) return
     fetch(`/api/live?${query}`)
-      .then(async (reply) => {
-        if (reply.ok) setLive(await reply.json())
-        else if (reply.status !== 404) setLive("failed") // 404 means switched off
+      .then(async (answer) => {
+        if (answer.ok) setReply({ query, live: await answer.json() })
+        else if (answer.status !== 404) setReply({ query, live: "failed" }) // 404 means switched off
       })
-      .catch(() => setLive("failed"))
-  }, [number, direction, cargo])
+      .catch(() => setReply({ query, live: "failed" }))
+  }, [query])
 
+  // An answer for a flight searched earlier must not be shown for this one.
+  return reply && reply.query === query ? reply.live : null
+}
+
+export function LiveStatus({ live }: { live: Live | "failed" | null }) {
   if (live === null) return null
 
   return (

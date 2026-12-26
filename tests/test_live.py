@@ -57,5 +57,12 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
+class ArrivalMinutesTest(unittest.TestCase):
+    def test_landed_still_says_how_late(self):
+        entry = describe("2026-12-27", "05:05", "Landed 05:52")
+        self.assertIsNone(entry["minutes"])
+        self.assertEqual(entry["arrival_minutes"], 47)
+
+
 if __name__ == "__main__":
     unittest.main()

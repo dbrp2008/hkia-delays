@@ -24,6 +24,8 @@ class FlightEndpointTest(unittest.TestCase):
                 return [{"number": n, "records": 5, "place": "LAX", "direction": "departure"} for n in known]
             if "flight_no LIKE :prefix" in sql:
                 return list(airline)
+            if "airline_late30" in sql:       # all flights of this kind, for the chance
+                return [{"counted": 500, "late30": 40, "airline_counted": 50, "airline_late30": 5}]
             return [{"counted": 500, "late30": 40}]
         return create_app(query).test_client().get(url)
 
@@ -57,12 +59,21 @@ class FlightEndpointTest(unittest.TestCase):
         direct = self.get("/api/flight?number=xx101", [row(1, 0)]).get_json()["results"][0]
         self.assertNotIn("redirected_from", direct)
 
+    def test_every_result_has_a_chance(self):
+        never_late = self.get("/api/flight?number=XX101", [row(d, 0) for d in range(40)])
+        always_late = self.get("/api/flight?number=XX101", [row(d, 90) for d in range(40)])
+        self.assertLess(never_late.get_json()["results"][0]["chance"], 0.05)
+        self.assertGreater(always_late.get_json()["results"][0]["chance"], 0.75)
+
     def test_departure_names_its_incoming_flight(self):
         rows = [row(d, 0) for d in range(12)]
         arrivals = [{**r, "direction": "arrival", "flight_no": "XX 100", "scheduled_time": time(8, 0)} for r in rows]
         result = self.get("/api/flight?number=XX101", rows, airline=rows + arrivals).get_json()["results"][0]
         self.assertEqual(result["incoming"]["flight_no"], "XX 100")
         self.assertEqual(result["incoming"]["otherwise"], {"late": 0, "total": 12})
+        chances = result["incoming"]["chances"]
+        self.assertEqual(len(chances), 6)
+        self.assertGreater(chances[0], chances[-1])     # no time on the ground is worst
 
     def test_not_found_suggests_a_close_number(self):
         reply = self.get("/api/flight?number=XX102", [], known=["XX101", "XX900"])
