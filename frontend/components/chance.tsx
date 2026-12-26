@@ -15,14 +15,45 @@ type Props = {
 const minutesBetween = (from: string, to: string) => (Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 60_000
 
 // Rounded to the nearest 5%: the method isn't precise enough for more.
+const rounded = (chance: number) => Math.round(chance * 20) / 20
+
 function about(chance: number) {
-  if (chance < 0.05) return "under 5%"
-  if (chance > 0.95) return "over 95%"
-  return `about ${Math.round(chance * 20) * 5}%`
+  if (chance < 0.05) return "Under 5%"
+  if (chance > 0.95) return "Over 95%"
+  return `About ${Math.round(rounded(chance) * 100)}%`
 }
 
+// How loudly to say it. Never tell a passenger to turn up later than usual.
+const LEVELS = [
+  {
+    from: 0.5,
+    name: "High chance",
+    text: "text-late-text",
+    box: "border-2 border-late bg-late/10",
+    departure: "Plan for a delay, but still check in at the usual time.",
+    arrival: "Expect it to be late. If you're meeting it, check again before setting off.",
+  },
+  {
+    from: 0.2,
+    name: "Moderate chance",
+    text: "text-amber-text",
+    box: "border-amber/70",
+    departure: "A delay is quite possible. Keep an eye on the live status.",
+    arrival: "A delay is quite possible. Check the live status before setting off.",
+  },
+  {
+    from: 0,
+    name: "Low chance",
+    text: "text-(--green-strong)",
+    box: "border-border",
+    departure: "A delay is unlikely, though it can still happen.",
+    arrival: "A delay is unlikely, though it can still happen.",
+  },
+]
+
 export function Chance({ direction, chance, fewRecords, incoming, live, inbound }: Props) {
-  let value = about(chance)
+  let shown = chance // the number the box is about
+  let delayed = false // already late, so there is nothing left to estimate
   let note = fewRecords
     ? "An estimate from past flights. This one has few records, so it leans on the airline's."
     : "An estimate from this flight's past record."
@@ -38,10 +69,10 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound 
     const past = minutesBetween(scheduled, `${board.today}T${board.checked}`)
 
     if (next.state === "expected" && (next.minutes ?? 0) >= 30) {
-      value = "Already delayed"
+      delayed = true
       note = `${dayName(next.date, board.today)}: the airport now expects it ${duration(next.minutes!)} late, which beats any estimate of ours.`
     } else if (next.state !== "expected" && past >= 30) {
-      value = "Already delayed"
+      delayed = true
       note = `${dayName(next.date, board.today)}: it is ${duration(past)} past its time, and the airport doesn't show it as gone.`
     } else if (incoming && inbound && inbound !== "failed") {
       // A plane that stays overnight arrives the day before it leaves.
@@ -54,22 +85,29 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound 
       } else if (arrival && arrival.arrival_minutes !== null) {
         const left = minutesBetween(`${arrival.date}T${arrival.scheduled}`, scheduled) - arrival.arrival_minutes
         const band = incoming.edges.filter((edge) => left >= edge).length
-        value = about(incoming.chances[band])
+        shown = incoming.chances[band]
         note =
           (left >= 0
             ? `${dayName(next.date, board.today)}: the incoming flight leaves the plane ${duration(left)} on the ground.`
             : `${dayName(next.date, board.today)}: the incoming flight gets in ${duration(-left)} after this one is due out.`) +
-          ` Before today's times it was ${about(chance)}.`
+          ` Before today's times it was ${about(chance).toLowerCase()}.`
       }
     }
   }
 
+  const level = delayed ? LEVELS[0] : LEVELS.find((l) => rounded(shown) >= l.from)!
+  const advice = delayed ? "Check the new time before you set off." : level[direction]
+
   return (
-    <div className="rise rounded-xl border border-border p-4">
+    <div className={`rise rounded-xl border p-4 ${level.box}`}>
       <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
         Chance of {direction === "departure" ? "leaving" : "arriving"} 30+ minutes late
       </p>
-      <p className="mt-1 text-3xl font-bold text-amber-text">{value}</p>
+      <p className={`mt-1 text-3xl font-bold ${level.text}`}>{delayed ? "Already delayed" : about(shown)}</p>
+      <p className="mt-1 font-bold">
+        {!delayed && `${level.name}. `}
+        {advice}
+      </p>
       <p className="mt-1 text-sm text-muted-foreground">{note}</p>
     </div>
   )
