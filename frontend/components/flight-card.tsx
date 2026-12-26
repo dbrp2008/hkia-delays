@@ -2,6 +2,7 @@
 import { Chance } from "@/components/chance"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
+import { PlaneBar } from "@/components/plane-bar"
 import { Stat } from "@/components/stat"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -76,6 +77,8 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
         </div>
 
         <LiveStatus live={live} />
+
+        <PlaneBar number={flight.flight_no} direction={flight.direction} cargo={flight.cargo} />
 
         <Chance
           direction={flight.direction}

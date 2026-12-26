@@ -1,0 +1,163 @@
+"""Where a plane is right now, from volunteers' radio receivers.
+
+adsb.lol is asked first (its data is under the ODbL licence), then adsb.fi if it
+fails or can't see the plane. Nothing is saved to the database. The receivers are
+on land, so a plane over an ocean is often invisible: the last place it was seen
+is remembered for that.
+"""
+import json
+import math
+import threading
+import time
+from datetime import datetime, timedelta
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+HKG = (22.309, 113.915)
+SOURCES = (
+    ("adsb.lol", "https://api.adsb.lol/v2/callsign/"),
+    ("adsb.fi", "https://opendata.adsb.fi/api/v2/callsign/"),
+)
+KEEP_SEEN = 30              # seconds an answer is shared between visitors
+KEEP_UNSEEN = 60
+REST_AFTER_FAILURE = 60     # adsb.fi may block an address that keeps failing
+GAP = 1.1                   # adsb.fi allows one request a second
+FORGET_AFTER = 16 * 3600    # about the longest flight into Hong Kong
+KMH_PER_KNOT = 1.852
+
+
+def download(url):
+    request = Request(url, headers={"User-Agent": "hkia-delays/1.0"})
+    with urlopen(request, timeout=8) as reply:
+        return json.load(reply)
+
+
+def distance_km(a, b):
+    """Along the earth's surface, between two (latitude, longitude) points."""
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    half = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(half))
+
+
+def airborne(entry, direction, km, now):
+    """Should this flight be in the air? Returns (departed, since when) or None.
+
+    departed is False for a departure the airport hasn't marked as gone, which
+    is only shown if the plane is actually seen flying.
+    """
+    scheduled = datetime.fromisoformat(f"{entry['date']}T{entry['scheduled']}").replace(tzinfo=now.tzinfo)
+    flight = timedelta(hours=km / 750 + 0.5)        # a rough flying time
+    hour = timedelta(hours=1)
+    changed = scheduled + timedelta(minutes=entry["minutes"] or 0)
+    if direction == "arrival":
+        since = changed - flight - hour / 2
+        if entry["state"] in ("expected", "waiting", "other") and since <= now <= changed + hour:
+            return True, since
+    elif entry["state"] == "departed":
+        if changed <= now <= changed + flight + hour:
+            return True, changed
+    elif entry["state"] in ("waiting", "other") and hour / 2 <= now - scheduled <= flight:
+        return False, scheduled
+    return None
+
+
+def along(sighting, start, end):
+    """How far between the two airports, or None if it is nowhere near the route."""
+    here = (sighting["lat"], sighting["lon"])
+    flown, left = distance_km(start, here), distance_km(here, end)
+    if flown + left > 1.5 * distance_km(start, end) + 300:
+        return None     # another flight using the same callsign
+    return {**sighting, "progress": flown / (flown + left), "km_left": round(left)}
+
+
+class PositionFeed:
+    """Asks the two sources, shares answers and remembers the last sighting."""
+
+    def __init__(self, fetcher=download, clock=time.monotonic, sleep=time.sleep):
+        self.fetcher = fetcher
+        self.clock = clock
+        self.sleep = sleep
+        self.answers = {}       # callsign: (expires, did any source reply)
+        self.seen = {}          # callsign: last sighting
+        self.asked = {}         # source: when last asked
+        self.resting = {}       # source: not to be asked before this
+        self.lock = threading.Lock()
+
+    def get(self, callsign):
+        """The last sighting with its age, or None if it hasn't been seen.
+
+        Raises OSError if neither source can be read and nothing is remembered.
+        """
+        with self.lock:
+            entry = self.answers.get(callsign)
+            if entry is None or self.clock() >= entry[0]:
+                sighting, replied = self._ask(callsign)
+                if sighting:
+                    self.seen[callsign] = sighting
+                keep = KEEP_SEEN if sighting else KEEP_UNSEEN
+                entry = self.answers[callsign] = (self.clock() + keep, replied)
+            now = self.clock()
+            self.seen = {k: v for k, v in self.seen.items() if now - v["at"] < FORGET_AFTER}
+            sighting = self.seen.get(callsign)
+        if sighting is None:
+            if not entry[1]:
+                raise OSError("no position source could be read")
+            return None
+        result = {k: v for k, v in sighting.items() if k != "at"}
+        result["age_seconds"] = round(now - sighting["at"])
+        return result
+
+    def _ask(self, callsign):
+        replied = False
+        for name, url in SOURCES:
+            if self.clock() < self.resting.get(name, 0):
+                continue
+            wait = self.asked.get(name, -GAP) + GAP - self.clock()
+            if wait > 0:
+                self.sleep(wait)
+            self.asked[name] = self.clock()
+            try:
+                planes = self.fetcher(url + quote(callsign))["ac"] or []
+            except (OSError, ValueError, KeyError, TypeError):
+                self.resting[name] = self.clock() + REST_AFTER_FAILURE
+                continue
+            replied = True
+            for plane in planes:
+                if plane.get("lat") is None or plane.get("lon") is None:
+                    continue
+                height, speed = plane.get("alt_baro"), plane.get("gs")
+                return {
+                    "lat": plane["lat"],
+                    "lon": plane["lon"],
+                    "on_ground": height == "ground",
+                    "altitude_ft": None if height == "ground" else height,
+                    "speed_kmh": None if speed is None else round(speed * KMH_PER_KNOT),
+                    "source": name,
+                    "at": self.clock() - plane.get("seen_pos", 0),
+                }, True
+        return None, replied
+
+
+def track(entries, direction, now, coords, positions):
+    """What the plane bar shows for a flight's entries in today's live feed."""
+    for entry in entries:
+        if not entry["callsign"] or not entry["places"]:
+            continue
+        # places are in the order flown: take the stop next to Hong Kong.
+        far = entry["places"][-1 if direction == "arrival" else 0]
+        if far not in coords:
+            continue
+        ends = (far, "HKG") if direction == "arrival" else ("HKG", far)
+        start, end = (coords[far], HKG) if direction == "arrival" else (HKG, coords[far])
+        state = airborne(entry, direction, distance_km(start, end), now)
+        if state is None:
+            continue
+        departed, since = state
+        sighting = positions.get(entry["callsign"])
+        if sighting and sighting["age_seconds"] > (now - since).total_seconds():
+            sighting = None     # seen before this flight could have left
+        place = sighting and along(sighting, start, end)
+        if not departed and (place is None or place["on_ground"]):
+            continue
+        return {"flying": True, "departed": departed, "from": ends[0], "to": ends[1], "position": place}
+    return {"flying": False}

@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 TABLE = Path(__file__).with_name("airport_names.json")
+COORDS = Path(__file__).with_name("airport_coords.json")     # for the plane bar
 SOURCE = Path("data/airports.csv")
 RAW = Path("data/raw")
 
@@ -37,6 +38,10 @@ def city(code, municipality):
 
 def load():
     return json.loads(TABLE.read_text(encoding="utf-8"))
+
+
+def load_coords():
+    return json.loads(COORDS.read_text(encoding="utf-8"))
 
 
 def label(code, table):
@@ -67,9 +72,12 @@ def main():
             for flight in block["list"]
             for code in (flight.get("destination") or flight.get("origin") or [])}
     with SOURCE.open(encoding="utf-8") as file:
-        table = {row["iata_code"]: city(row["iata_code"], row["municipality"])
-                 for row in csv.DictReader(file)
-                 if row["iata_code"] in used and row["type"] != "closed"}
+        rows = [row for row in csv.DictReader(file)
+                if row["iata_code"] in used and row["type"] != "closed"]
+    table = {row["iata_code"]: city(row["iata_code"], row["municipality"]) for row in rows}
+    coords = {row["iata_code"]: [round(float(row["latitude_deg"]), 4), round(float(row["longitude_deg"]), 4)]
+              for row in sorted(rows, key=lambda r: r["iata_code"])}
+    COORDS.write_text(json.dumps(coords) + "\n", encoding="utf-8")
     table = {code: name for code, name in sorted(table.items()) if name}
     TABLE.write_text(json.dumps(table, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"saved {len(table)} of {len(used)} airport codes; missing {sorted(used - set(table))}")

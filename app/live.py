@@ -85,6 +85,11 @@ def find(data, number):
     for block in data:
         for flight in block["list"]:
             if any(normalise(f["no"]) == number for f in flight["flight"]):
+                # What the plane itself transmits: airline code and number, "CPA883".
+                operator = flight["flight"][0]
+                code = operator.get("airline")
                 found.append({"date": block["date"], "scheduled": flight["time"],
+                              "callsign": code + operator["no"].split()[-1].lstrip("0") if code else "",
+                              "places": flight.get("origin") or flight.get("destination") or [],
                               **describe(block["date"], flight["time"], flight.get("status"))})
     return sorted(found, key=lambda f: (f["date"], f["scheduled"]))

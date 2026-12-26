@@ -11,6 +11,7 @@ A web app that shows how often a flight to or from Hong Kong International Airpo
 - When a flight number lands and then carries on, shows both legs under one "via Hong Kong" heading.
 - For visiting airlines, shows the likely incoming flight and how often a late arrival made the departure late. The match is inferred from the timetable. With live status on, it also shows today's status of that flight.
 - Gives a chance of being 30+ minutes late from past records. For a visiting airline's departure, it updates on the day from how long the incoming flight leaves the plane on the ground.
+- While a flight should be in the air, shows how far along its route the plane is, from volunteers' receivers.
 - Ranks the most and least delayed flights, by share of late flights (30+ minutes for the most delayed, 15+ for the least) or by average delay.
 - Shows a banner when the Hong Kong Observatory has a typhoon, rainstorm or thunderstorm warning in force.
 - Collects new flight data every day. Yesterday appears first, marked as still updating, and is refreshed on later runs.
@@ -23,6 +24,7 @@ Shows today's status from the airport's live feed, which may be wrong or delayed
 - "Departure time" may mean leaving the gate or taking off. The data doesn't say.
 - I tested whether a model using airport weather could predict 30+ minute delays better than each flight's past record. It didn't reliably, so the site doesn't use one.
 - The delay chance is an estimate. On 3 weeks it hadn't seen, passenger flights without an incoming flight were late a few points more often than it said. The test of the on-the-day update used real arrival times, so it will do worse with the airport's estimates.
+- Planes can't be seen where there are no receivers, such as over oceans, and a few use a different callsign from their flight number.
 - The table of how departures fare by time on the ground (`app/chance_bands.json`) is a snapshot.
 
 ## How it works
@@ -71,6 +73,7 @@ python -m app.chance
 - Flights: Airport Authority Hong Kong, published on [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info) under its [terms and conditions](https://data.gov.hk/en/terms-and-conditions).
 - Weather warnings: [Hong Kong Observatory](https://www.hko.gov.hk/en/abouthko/opendata_intro.htm).
 - Weather used in the model test: [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/).
-- Airport city names: [OurAirports](https://ourairports.com/data/).
+- Airport city names and positions: [OurAirports](https://ourairports.com/data/).
+- Plane positions: [adsb.lol](https://adsb.lol) (data under the ODbL licence) and [adsb.fi](https://adsb.fi).
 
 This project is not affiliated with any of them.

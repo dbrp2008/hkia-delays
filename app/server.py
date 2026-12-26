@@ -10,12 +10,13 @@ from flask import Flask, g, jsonify, request, send_from_directory
 
 from app.airline_codes import load as load_airline_codes, two_letter
 from app.chance import EDGES, band_chances, base_chance, load as load_chance_bands
-from app.airport_names import label, load as load_airport_names, route
+from app.airport_names import label, load as load_airport_names, load_coords, route
 from app.daily import REFRESH_DAYS
 from app.flight_number import normalise
 from app.incoming import incoming, through
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
+from app.position import PositionFeed, track
 from app.suggest import split, suggestions
 from app.stats import FEW, MIN_RANKED, rank, summarise
 from app.warnings_hko import Warnings
@@ -89,7 +90,7 @@ def database_query(sql, **params):
     return [dict(zip(names, row)) for row in rows]
 
 
-def create_app(query=database_query, live_feed=None, warnings=None):
+def create_app(query=database_query, live_feed=None, warnings=None, positions=None):
     """The arguments let the tests use made-up data instead of Neon and the airport.
 
     Live status is off unless LIVE_STATUS=on, because the airport has not yet
@@ -97,6 +98,8 @@ def create_app(query=database_query, live_feed=None, warnings=None):
     """
     app = Flask(__name__, static_folder=None)
     warnings = warnings or Warnings()
+    positions = positions or PositionFeed()
+    coords = load_coords()
     airline_codes = load_airline_codes()
     airports = load_airport_names()
     everyone_by_band = load_chance_bands()
@@ -221,6 +224,22 @@ def create_app(query=database_query, live_feed=None, warnings=None):
         except OSError:
             return jsonify(error="unavailable"), 502
         return jsonify(today=today, checked=checked, flights=find(data, number))
+
+    # The plane bar. It needs the live feed to know whether a flight should be flying.
+    @app.get("/api/position")
+    def position():
+        if live_feed is None:
+            return jsonify(error="off"), 404
+        number = normalise(request.args.get("number", "")[:20])
+        key = (request.args.get("direction"), request.args.get("cargo") == "true")
+        if not number or key not in FEED_NAMES:
+            return jsonify(error="format"), 400
+        now = datetime.now(HKT)
+        try:
+            data, _ = live_feed.get(now.date().isoformat(), FEED_NAMES[key])
+            return jsonify(track(find(data, number), key[0], now, coords, positions))
+        except OSError:
+            return jsonify(error="unavailable"), 502
 
     @app.get("/api/warnings")
     def weather_warnings():
