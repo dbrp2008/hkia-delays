@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 URL = ("https://www.hongkongairport.com/flightinfo-rest/rest/flights/past"
        "?date={}&lang=en&cargo={}&arrival={}")
@@ -26,7 +26,10 @@ OUT = Path("data/raw")
 
 
 def fetch(day, cargo, arrival):
-    with urlopen(URL.format(day, cargo, arrival), timeout=30) as response:
+    # The airport's server refused Python's default User-Agent, so give our name.
+    request = Request(URL.format(day, cargo, arrival),
+                      headers={"User-Agent": "hkia-delays/1.0"})
+    with urlopen(request, timeout=30) as response:
         return json.load(response)
 
 
