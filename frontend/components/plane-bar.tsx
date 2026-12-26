@@ -3,7 +3,7 @@ import { Plane } from "lucide-react"
 import { useEffect, useState } from "react"
 import { duration } from "@/lib/duration"
 
-type Position = {
+export type Position = {
   progress: number // 0 at the first airport, 1 at the second
   km_left: number
   altitude_ft: number | null
@@ -65,8 +65,9 @@ function Source({ name }: { name: "adsb.lol" | "adsb.fi" }) {
   )
 }
 
-export function PlaneBar({ track }: { track: Track | null }) {
-  if (!track?.flying) return null
+// due: its arrival time has passed, so an unseen plane has probably landed.
+export function PlaneBar({ track, due }: { track: Track | null; due: boolean }) {
+  if (!track?.flying || (due && !track.position)) return null
 
   const { position, from, to } = track
   const old = position !== null && position.age_seconds > OLD

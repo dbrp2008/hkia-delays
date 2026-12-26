@@ -1,5 +1,5 @@
 // Everything shown for one flight in one direction.
-import { Chance, coveredEntry, todayHasGone } from "@/components/chance"
+import { arrivalNow, Chance, coveredEntry, todayHasGone } from "@/components/chance"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
 import { PlaneBar, useTrack } from "@/components/plane-bar"
@@ -50,6 +50,7 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
   // In the air, or should be. A plane seen on the ground at the far end hasn't left yet.
   const airborne =
     track?.flying === true && !(track.position?.on_ground && track.position.progress < 0.5)
+  const position = track?.flying ? track.position : null
   const verb = departure ? "Left" : "Arrived"
   // One scale for the whole chart: late bars go up from zero, early bars go down.
   // The top is at least 30 minutes, so tiny delays don't look dramatic.
@@ -69,12 +70,13 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
       live={live}
       inbound={inbound}
       airborne={airborne}
+      position={position}
     />
   )
   const status = (
     <div key="status" className="space-y-4 empty:hidden">
-      <LiveStatus live={live} covered={coveredEntry(live, flight.direction, airborne)} />
-      <PlaneBar track={track} />
+      <LiveStatus live={live} covered={coveredEntry(live, flight.direction, airborne, position)} />
+      <PlaneBar track={track} due={arrivalNow(live, flight.direction, position) === "due"} />
     </div>
   )
 

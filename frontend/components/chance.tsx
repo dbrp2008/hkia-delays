@@ -1,6 +1,7 @@
 // The chance of being 30+ minutes late, updated when today's times say more.
 import type { Incoming } from "@/components/incoming-flight"
 import { dayName, when, type Entry, type Live } from "@/components/live-status"
+import type { Position } from "@/components/plane-bar"
 import { duration } from "@/lib/duration"
 
 type Props = {
@@ -11,6 +12,7 @@ type Props = {
   live: Live | "failed" | null // this flight
   inbound: Live | "failed" | null // the flight that brings its plane
   airborne: boolean // this flight is in the air, or should be
+  position: Position | null // where receivers last saw it
 }
 
 const minutesBetween = (from: string, to: string) => (Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 60_000
@@ -30,11 +32,30 @@ export function todayHasGone(live: Live | "failed" | null) {
   return (!next || next.date > live.today) && live.flights.some((f) => f.date === live.today && GONE.includes(f.state))
 }
 
+// For an arrival the airport hasn't marked as landed, once it is down or should be.
+// The airport's feed can be well behind, so its "expected" time may have passed.
+export function arrivalNow(live: Live | "failed" | null, direction: string, position: Position | null) {
+  if (direction !== "arrival" || !live || live === "failed") return undefined
+  const next = nextFlight(live)
+  if (!next) return undefined
+  if (position?.on_ground && position.progress > 0.9) return "landed"
+  if (next.state !== "expected" || next.minutes === null) return undefined
+  const sinceScheduled = minutesBetween(`${next.date}T${next.scheduled}`, `${live.today}T${live.checked}`)
+  if (sinceScheduled - next.minutes < 5) return undefined
+  return position && !position.on_ground && position.age_seconds < 90 ? "flying" : "due"
+}
+
 // The airport's time, when the box is built on it: the flight is already 30+ late,
-// or it is an arrival in the air. The live status box then leaves it out.
-export function coveredEntry(live: Live | "failed" | null, direction: string, airborne: boolean) {
+// or it is an arrival in the air or due. The live status box then leaves it out.
+export function coveredEntry(
+  live: Live | "failed" | null,
+  direction: string,
+  airborne: boolean,
+  position: Position | null,
+) {
   if (!live || live === "failed") return undefined
   const next = nextFlight(live)
+  if (arrivalNow(live, direction, position)) return next
   if (next?.state !== "expected" || next.minutes === null) return undefined
   return next.minutes >= 30 || (direction === "arrival" && airborne) ? next : undefined
 }
@@ -76,7 +97,7 @@ const LEVELS = [
   },
 ]
 
-export function Chance({ direction, chance, fewRecords, incoming, live, inbound, airborne }: Props) {
+export function Chance({ direction, chance, fewRecords, incoming, live, inbound, airborne, position }: Props) {
   const departure = direction === "departure"
   let shown = chance // the number the box is about
   let delayed = false // already late, so there is nothing left to estimate
@@ -87,7 +108,8 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
 
   const board = live && live !== "failed" ? live : null
   const next = board ? nextFlight(board) : undefined
-  const covered = coveredEntry(live, direction, airborne)
+  const covered = coveredEntry(live, direction, airborne, position)
+  const arriving = arrivalNow(live, direction, position)
   // Said here because the live status box no longer shows this flight.
   const source = board ? `From the airport's feed, checked ${board.checked} Hong Kong time.` : ""
 
@@ -100,7 +122,7 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
       note = `${dayName(covered.date, board.today)}: now expected ${when(covered)}, ${duration(covered.minutes!)} late (due ${covered.scheduled}). ${source}`
     } else if (next.state !== "expected" && past >= 30) {
       delayed = true
-      note = `${dayName(next.date, board.today)}: it is ${duration(past)} past its time, and the airport doesn't show it as gone.`
+      note = `${dayName(next.date, board.today)}: it is ${duration(past)} past its time, and the airport doesn't show it as ${departure ? "gone" : "landed"}.`
     } else {
       if (incoming && inbound && inbound !== "failed") {
         // A plane that stays overnight arrives the day before it leaves.
@@ -145,6 +167,43 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
     value = minutes <= -5 ? "Expected early" : minutes < 5 ? "Expected on time" : `Expected ${minutes} min late`
     message = minutes >= 15 ? "A bit late, but under 30 minutes for now." : "No delay expected right now."
     note = `Now expected ${when(expected)} (due ${expected.scheduled}). ${source} It can still change. Past records alone gave ${about(chance).toLowerCase()} for 30+ minutes late.`
+  }
+
+  if (board && next && arriving) {
+    const late = next.minutes ?? 0
+    const times =
+      next.state === "expected" ? `Expected ${when(next)}, due ${next.scheduled}.` : `Due ${next.scheduled}.`
+    title = `Arrival · ${dayName(next.date, board.today)}`
+    level = late >= 30 ? LEVELS[0] : late >= 15 ? LEVELS[1] : LEVELS[2]
+    if (arriving === "landed") {
+      value = "Landed"
+      message = "Allow time to reach the arrivals hall."
+      note = `Receivers see it on the ground in Hong Kong. ${times} ${source}`
+    } else {
+      value = arriving === "flying" ? "Still in the air" : "Due by now"
+      message =
+        arriving === "flying"
+          ? "Its expected time has passed. Check again shortly."
+          : "It has probably landed, but the airport hasn't confirmed it."
+      note = `${times} ${source}`
+    }
+  }
+
+  // Today's has gone, so this is about a later flight: say it quietly, with no advice.
+  if (todayHasGone(live) && !delayed && !expected && !arriving) {
+    return (
+      <div className="rise rounded-xl border border-border p-4">
+        <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">Next flight, not today&apos;s</p>
+        <p className="mt-1 text-lg font-bold">
+          <span className={level.text}>{about(shown)}</span> chance of {departure ? "leaving" : "arriving"} 30+ minutes
+          late
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {note}
+          {fewRecords && " It has few records, so this leans on the airline's."}
+        </p>
+      </div>
+    )
   }
 
   return (
