@@ -12,6 +12,7 @@ from app.airline_codes import load as load_airline_codes, two_letter
 from app.airport_names import label, load as load_airport_names
 from app.daily import REFRESH_DAYS
 from app.flight_number import normalise
+from app.incoming import incoming
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
 from app.suggest import split, suggestions
@@ -56,6 +57,14 @@ NEARBY_NUMBERS = """
     WHERE (n.number_normalised LIKE :start OR n.number_normalised LIKE :end)
           AND f.service_date >= :since
     GROUP BY n.number_normalised
+"""
+
+
+# All of one airline's passenger flights, to match departures with arrivals.
+AIRLINE_ROWS = """
+    SELECT direction, flight_no, service_date, scheduled_time, places, delay_minutes
+    FROM flights
+    WHERE flight_no LIKE :prefix AND NOT is_cargo AND service_date >= :since
 """
 
 
@@ -140,6 +149,14 @@ def create_app(query=database_query, live_feed=None, warnings=None):
                     airline=latest["airline"], direction=direction,
                     cargo=is_cargo, since=since())[0]
                 result["airline"] = {"code": latest["airline"], **total}
+            result["incoming"] = None
+            if direction == "departure" and not is_cargo:
+                prefix = latest["flight_no"].split()[0] + " %"
+                others = query(AIRLINE_ROWS, prefix=prefix, since=since())
+                found = incoming(others, latest["flight_no"])
+                if found:
+                    found["place"] = named([found["place"]])[0]
+                result["incoming"] = found
             results.append(result)
         return jsonify(number=number, results=results)
 

@@ -1,4 +1,5 @@
 // Everything shown for one flight in one direction.
+import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus } from "@/components/live-status"
 import { Stat } from "@/components/stat"
 import { Badge } from "@/components/ui/badge"
@@ -22,6 +23,7 @@ export type Flight = {
     recent: Recent[]
   }
   airline: { code: string; counted: number; late30: number } | null
+  incoming: Incoming | null
 }
 
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-")
@@ -98,6 +100,8 @@ export function FlightCard({ flight }: { flight: Flight }) {
             </div>
           </>
         )}
+
+        {flight.incoming && <IncomingFlight incoming={flight.incoming} />}
 
         {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
 

@@ -16,12 +16,14 @@ def row(day, minutes, direction="departure", cancelled=False):
 
 @unittest.skipIf(create_app is None, "Flask not installed")
 class FlightEndpointTest(unittest.TestCase):
-    def get(self, url, rows, known=()):
+    def get(self, url, rows, known=(), airline=()):
         def query(sql, **params):
             if "number_normalised = :number" in sql:
                 return rows
             if "n.number_normalised LIKE" in sql:
                 return [{"number": n, "records": 5, "place": "LAX", "direction": "departure"} for n in known]
+            if "flight_no LIKE :prefix" in sql:
+                return list(airline)
             return [{"counted": 500, "late30": 40}]
         return create_app(query).test_client().get(url)
 
@@ -42,6 +44,13 @@ class FlightEndpointTest(unittest.TestCase):
     def test_few_records_adds_airline_figure(self):
         result = self.get("/api/flight?number=XX101", [row(1, 0)]).get_json()["results"][0]
         self.assertEqual(result["airline"], {"code": "XXX", "counted": 500, "late30": 40})
+
+    def test_departure_names_its_incoming_flight(self):
+        rows = [row(d, 0) for d in range(12)]
+        arrivals = [{**r, "direction": "arrival", "flight_no": "XX 100", "scheduled_time": time(8, 0)} for r in rows]
+        result = self.get("/api/flight?number=XX101", rows, airline=rows + arrivals).get_json()["results"][0]
+        self.assertEqual(result["incoming"]["flight_no"], "XX 100")
+        self.assertEqual(result["incoming"]["otherwise"], {"late": 0, "total": 12})
 
     def test_not_found_suggests_a_close_number(self):
         reply = self.get("/api/flight?number=XX102", [], known=["XX101", "XX900"])

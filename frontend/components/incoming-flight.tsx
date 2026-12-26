@@ -1,0 +1,40 @@
+// The arrival that probably brings the plane for a departure, and what that has meant.
+import { duration } from "@/lib/duration"
+
+type Count = { late: number; total: number }
+
+export type Incoming = {
+  flight_no: string
+  place: string
+  scheduled: string
+  ground_minutes: number
+  after_late: Count
+  otherwise: Count
+}
+
+const times = (count: Count) => `${count.late} of ${count.total} ${count.total === 1 ? "time" : "times"}`
+
+export function IncomingFlight({ incoming }: { incoming: Incoming }) {
+  const { after_late, otherwise } = incoming
+
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-4">
+      <p>
+        Likely incoming flight: <span className="font-mono font-bold text-amber">{incoming.flight_no}</span> from{" "}
+        {incoming.place}, due {incoming.scheduled}, {duration(incoming.ground_minutes)} before this one.
+      </p>
+      {after_late.total > 0 ? (
+        <p className="font-bold">
+          When it arrived 30+ minutes late, this flight left 30+ minutes late {times(after_late)}.
+        </p>
+      ) : (
+        <p className="font-bold">It hasn&apos;t arrived 30+ minutes late on the days matched.</p>
+      )}
+      {otherwise.total > 0 && <p>When it didn&apos;t: {times(otherwise)}.</p>}
+      <p className="text-xs text-muted-foreground">
+        Worked out from the timetable: the data doesn&apos;t say which plane flies each flight. Delays can have other
+        causes.
+      </p>
+    </div>
+  )
+}
