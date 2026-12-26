@@ -38,7 +38,8 @@ export function arrivalNow(live: Live | "failed" | null, direction: string, posi
   if (direction !== "arrival" || !live || live === "failed") return undefined
   const next = nextFlight(live)
   if (!next) return undefined
-  if (position?.on_ground && position.progress > 0.9) return "landed"
+  // On the ground somewhere else (still to leave, or diverted) is not a landing here.
+  if (position?.on_ground) return position.km_left < 10 ? "landed" : undefined
   if (next.state !== "expected" || next.minutes === null) return undefined
   const sinceScheduled = minutesBetween(`${next.date}T${next.scheduled}`, `${live.today}T${live.checked}`)
   if (sinceScheduled - next.minutes < 5) return undefined
