@@ -1,6 +1,6 @@
 // The chance of being 30+ minutes late, updated when today's times say more.
 import type { Incoming } from "@/components/incoming-flight"
-import { dayName, type Entry, type Live } from "@/components/live-status"
+import { dayName, when, type Entry, type Live } from "@/components/live-status"
 import { duration } from "@/lib/duration"
 
 type Props = {
@@ -28,6 +28,15 @@ export function todayHasGone(live: Live | "failed" | null) {
   if (!live || live === "failed") return false
   const next = nextFlight(live)
   return (!next || next.date > live.today) && live.flights.some((f) => f.date === live.today && GONE.includes(f.state))
+}
+
+// The airport's time, when the box is built on it: the flight is already 30+ late,
+// or it is an arrival in the air. The live status box then leaves it out.
+export function coveredEntry(live: Live | "failed" | null, direction: string, airborne: boolean) {
+  if (!live || live === "failed") return undefined
+  const next = nextFlight(live)
+  if (next?.state !== "expected" || next.minutes === null) return undefined
+  return next.minutes >= 30 || (direction === "arrival" && airborne) ? next : undefined
 }
 
 // Rounded to the nearest 5%: the method isn't precise enough for more.
@@ -78,14 +87,17 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
 
   const board = live && live !== "failed" ? live : null
   const next = board ? nextFlight(board) : undefined
+  const covered = coveredEntry(live, direction, airborne)
+  // Said here because the live status box no longer shows this flight.
+  const source = board ? `From the airport's feed, checked ${board.checked} Hong Kong time.` : ""
 
   if (board && next) {
     const scheduled = `${next.date}T${next.scheduled}`
     const past = minutesBetween(scheduled, `${board.today}T${board.checked}`)
 
-    if (next.state === "expected" && (next.minutes ?? 0) >= 30) {
+    if (covered && covered.minutes! >= 30) {
       delayed = true
-      note = `${dayName(next.date, board.today)}: the airport now expects it ${duration(next.minutes!)} late, which beats any estimate of ours.`
+      note = `${dayName(covered.date, board.today)}: now expected ${when(covered)}, ${duration(covered.minutes!)} late (due ${covered.scheduled}). ${source}`
     } else if (next.state !== "expected" && past >= 30) {
       delayed = true
       note = `${dayName(next.date, board.today)}: it is ${duration(past)} past its time, and the airport doesn't show it as gone.`
@@ -110,7 +122,7 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
         }
       }
       // On the ground, times can still slip, so the chance stays until it has taken off.
-      if (!departure && airborne && next.state === "expected" && next.minutes !== null) expected = next
+      expected = covered ?? null
     }
   } else if (board) {
     const today = board.flights.filter((f) => f.date === board.today)
@@ -132,7 +144,7 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
     level = minutes >= 15 ? LEVELS[1] : LEVELS[2]
     value = minutes <= -5 ? "Expected early" : minutes < 5 ? "Expected on time" : `Expected ${minutes} min late`
     message = minutes >= 15 ? "A bit late, but under 30 minutes for now." : "No delay expected right now."
-    note = `Going by the airport's time, ${expected.time}, which can still change. Past records alone gave ${about(chance).toLowerCase()} for 30+ minutes late.`
+    note = `Now expected ${when(expected)} (due ${expected.scheduled}). ${source} It can still change. Past records alone gave ${about(chance).toLowerCase()} for 30+ minutes late.`
   }
 
   return (

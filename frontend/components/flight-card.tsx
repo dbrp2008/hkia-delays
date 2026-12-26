@@ -1,5 +1,5 @@
 // Everything shown for one flight in one direction.
-import { Chance, todayHasGone } from "@/components/chance"
+import { Chance, coveredEntry, todayHasGone } from "@/components/chance"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
 import { PlaneBar, useTrack } from "@/components/plane-bar"
@@ -72,8 +72,8 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
     />
   )
   const status = (
-    <div key="status" className="space-y-4">
-      <LiveStatus live={live} />
+    <div key="status" className="space-y-4 empty:hidden">
+      <LiveStatus live={live} covered={coveredEntry(live, flight.direction, airborne)} />
       <PlaneBar track={track} />
     </div>
   )

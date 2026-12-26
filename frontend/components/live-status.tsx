@@ -21,7 +21,7 @@ function late(minutes: number | null) {
 }
 
 // The airport adds "(DD/MM/YYYY)" when a time falls on a different day, so say so.
-function when(entry: Entry) {
+export function when(entry: Entry) {
   const other = entry.status.match(/\((\d\d\/\d\d)\/\d{4}\)/)
   return other ? `${entry.time} on ${other[1]}` : entry.time
 }
@@ -78,8 +78,11 @@ export function useLive(number: string | undefined, direction: string, cargo: bo
   return reply && reply.query === query ? reply.live : null
 }
 
-export function LiveStatus({ live }: { live: Live | "failed" | null }) {
+// covered: an entry the box above already shows, so it isn't repeated here.
+export function LiveStatus({ live, covered }: { live: Live | "failed" | null; covered?: Entry }) {
   if (live === null) return null
+  const entries = live === "failed" ? [] : live.flights.filter((entry) => entry !== covered)
+  if (covered && entries.length === 0) return null
 
   return (
     <div className="rise rounded-xl border border-border bg-muted/50 dark:bg-black/40 p-4">
@@ -92,7 +95,7 @@ export function LiveStatus({ live }: { live: Live | "failed" | null }) {
       ) : (
         <>
           {live.flights.length === 0 && <p className="mt-2">Not on today&apos;s board.</p>}
-          {live.flights.map((entry) => (
+          {entries.map((entry) => (
             <div key={`${entry.date}-${entry.scheduled}`} className="mt-3">
               <p className="text-sm text-muted-foreground">
                 {dayName(entry.date, live.today)}, due {entry.scheduled}
