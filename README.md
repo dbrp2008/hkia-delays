@@ -1,10 +1,29 @@
 # HKIA flight delays
 
-A web app, still being built, that shows how often a flight to or from Hong Kong International Airport (HKG) is late, and by how much.
+A web app that shows how often a flight to or from Hong Kong International Airport (HKG) is late, and by how much.
 
-## Status
+**Live site:** https://hkia-delays.onrender.com (free hosting, so the first visit can take about a minute)
 
-You can search a flight number and see how often it was late in the last 3 months. Live status is not built yet, and the site is not online yet.
+## What it does
+
+- Search a flight number to see how often it was 15+ and 30+ minutes late in the last 3 months, with cancellations counted separately.
+- Keeps departures and arrivals, and passenger and cargo flights, apart.
+- Shows a banner when the Hong Kong Observatory has a typhoon, rainstorm or thunderstorm warning in force.
+- Collects new flight data every day.
+
+Today's live flight status is built but switched off on the public site.
+
+## Limits
+
+- About 3 months of history, which is less than one season.
+- "Departure time" may mean leaving the gate or taking off. The data doesn't say.
+- I tested whether a model using airport weather could predict 30+ minute delays better than each flight's past record. It didn't reliably, so the site doesn't use one.
+
+## How it works
+
+```
+airport feed -> daily job (GitHub Actions) -> Postgres (Neon) -> Flask (Render) -> web page (Next.js)
+```
 
 ## Run the website
 
@@ -19,16 +38,25 @@ python -m app.server
 
 Then open http://127.0.0.1:5000.
 
-## Collect the data
-
-Needs Python 3. No API key or extra packages.
+## Collect and load the data
 
 ```
 python collect.py
+python -m app.load
 ```
 
-It saves one JSON file per day for passenger and cargo flights, departures and arrivals, under `data/raw/`. Days already saved are skipped, so it is safe to run again.
+The first saves one JSON file per day and feed under `data/raw/`. The second loads them into the database. Both are safe to run again.
 
-## Data source
+## Run the tests
 
-Flight data is from Airport Authority Hong Kong, published on [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info) under its [terms and conditions](https://data.gov.hk/en/terms-and-conditions).
+```
+python -m unittest
+```
+
+## Data sources
+
+- Flights: Airport Authority Hong Kong, published on [DATA.GOV.HK](https://data.gov.hk/en-data/dataset/aahk-team1-flight-info) under its [terms and conditions](https://data.gov.hk/en/terms-and-conditions).
+- Weather warnings: [Hong Kong Observatory](https://www.hko.gov.hk/en/abouthko/opendata_intro.htm).
+- Weather used in the model test: [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/).
+
+This project is not affiliated with any of them.
