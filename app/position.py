@@ -30,10 +30,14 @@ FORGET_AFTER = 16 * 3600    # about the longest flight into Hong Kong
 KMH_PER_KNOT = 1.852
 
 
+def adsb_lol_key():
+    return os.environ.get("ADSB_LOL_KEY", "").strip()
+
+
 def download(url):
     request = Request(url, headers={"User-Agent": "hkia-delays/1.0"})
     # Optional. Without one, adsb.lol's daily limit is shared by everyone on the same address.
-    key = os.environ.get("ADSB_LOL_KEY", "").strip()
+    key = adsb_lol_key()
     if key and url.startswith("https://api.adsb.lol/"):
         request.add_header("x-api-key", key)
     with urlopen(request, timeout=8) as reply:
@@ -117,8 +121,10 @@ class PositionFeed:
 
     def _ask(self, callsign):
         replied = False
+        why_not = []        # why an earlier source wasn't the one that answered
         for name, url in SOURCES:
             if self.clock() < self.resting.get(name, 0):
+                why_not.append(f"{name} is resting after a failure")
                 continue
             wait = self.asked.get(name, -GAP) + GAP - self.clock()
             if wait > 0:
@@ -129,14 +135,19 @@ class PositionFeed:
             except (OSError, ValueError, KeyError, TypeError) as error:
                 # A "too many requests" reply may say how long to wait.
                 wait_asked = getattr(error, "headers", None) and error.headers.get("Retry-After")
-                log.warning("position: %s failed for %s: %s%s", name, callsign, error,
-                            f" (retry after {wait_asked} s)" if wait_asked else "")
+                log.warning("position: %s failed for %s: %s%s (adsb.lol key %s)", name, callsign, error,
+                            f" (retry after {wait_asked} s)" if wait_asked else "",
+                            "set" if adsb_lol_key() else "not set")
+                why_not.append(f"{name} failed")
                 self.resting[name] = self.clock() + REST_AFTER_FAILURE
                 continue
             replied = True
             for plane in planes:
                 if plane.get("lat") is None or plane.get("lon") is None:
                     continue
+                if why_not:     # so the log says why the first choice wasn't used
+                    log.warning("position: %s came from %s because %s (adsb.lol key %s)", callsign, name,
+                                "; ".join(why_not), "set" if adsb_lol_key() else "not set")
                 height, speed = plane.get("alt_baro"), plane.get("gs")
                 return {
                     "lat": plane["lat"],
@@ -147,6 +158,7 @@ class PositionFeed:
                     "source": name,
                     "at": self.clock() - plane.get("seen_pos", 0),
                 }, True
+            why_not.append(f"{name} replied without this plane")
         return None, replied
 
 

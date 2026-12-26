@@ -64,6 +64,12 @@ class FeedTest(unittest.TestCase):
         with self.assertLogs("app.position", "WARNING") as logs:
             self.feed({"adsb.lol": OSError("HTTP Error 429"), "adsb.fi": plane(23, 118)}, [100]).get("CPA1")
         self.assertIn("adsb.lol failed for CPA1: HTTP Error 429", logs.output[0])
+        self.assertIn("came from adsb.fi because adsb.lol failed", logs.output[1])
+
+    def test_an_empty_reply_is_logged_when_the_fallback_answers(self):
+        with self.assertLogs("app.position", "WARNING") as logs:
+            self.feed({"adsb.lol": {"ac": []}, "adsb.fi": plane(23, 118)}, [100]).get("CPA1")
+        self.assertIn("because adsb.lol replied without this plane", logs.output[0])
 
     def test_last_sighting_is_kept_with_its_age(self):
         replies, clock = {"adsb.lol": plane(23, 118), "adsb.fi": {"ac": []}}, [100]
