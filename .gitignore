@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# Downloaded flight data
+data/
+
+# Private notes for local use
+README_FOR_AI.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Editor and OS
+.vscode/
+Thumbs.db
+Desktop.ini
