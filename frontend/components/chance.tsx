@@ -1,6 +1,6 @@
 // The chance of being 30+ minutes late, updated when today's times say more.
 import type { Incoming } from "@/components/incoming-flight"
-import { dayName, type Live } from "@/components/live-status"
+import { dayName, type Entry, type Live } from "@/components/live-status"
 import { duration } from "@/lib/duration"
 
 type Props = {
@@ -10,6 +10,7 @@ type Props = {
   incoming: Incoming | null
   live: Live | "failed" | null // this flight
   inbound: Live | "failed" | null // the flight that brings its plane
+  airborne: boolean // this flight is in the air, or should be
 }
 
 const minutesBetween = (from: string, to: string) => (Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 60_000
@@ -51,9 +52,11 @@ const LEVELS = [
   },
 ]
 
-export function Chance({ direction, chance, fewRecords, incoming, live, inbound }: Props) {
+export function Chance({ direction, chance, fewRecords, incoming, live, inbound, airborne }: Props) {
+  const departure = direction === "departure"
   let shown = chance // the number the box is about
   let delayed = false // already late, so there is nothing left to estimate
+  let expected: Entry | null = null // set when an arrival in the air has a time from the airport
   let note = fewRecords
     ? "An estimate from past flights. This one has few records, so it leans on the airline's."
     : "An estimate from this flight's past record."
@@ -74,40 +77,57 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound 
     } else if (next.state !== "expected" && past >= 30) {
       delayed = true
       note = `${dayName(next.date, board.today)}: it is ${duration(past)} past its time, and the airport doesn't show it as gone.`
-    } else if (incoming && inbound && inbound !== "failed") {
-      // A plane that stays overnight arrives the day before it leaves.
-      const day = new Date(`${next.date}T00:00:00Z`)
-      if (incoming.scheduled > next.scheduled) day.setUTCDate(day.getUTCDate() - 1)
-      const arrival = inbound.flights.find((f) => f.date === day.toISOString().slice(0, 10))
+    } else {
+      if (incoming && inbound && inbound !== "failed") {
+        // A plane that stays overnight arrives the day before it leaves.
+        const day = new Date(`${next.date}T00:00:00Z`)
+        if (incoming.scheduled > next.scheduled) day.setUTCDate(day.getUTCDate() - 1)
+        const arrival = inbound.flights.find((f) => f.date === day.toISOString().slice(0, 10))
 
-      if (arrival?.state === "cancelled") {
-        note = `The flight that should bring the plane is listed as cancelled, so expect changes.`
-      } else if (arrival && arrival.arrival_minutes !== null) {
-        const left = minutesBetween(`${arrival.date}T${arrival.scheduled}`, scheduled) - arrival.arrival_minutes
-        const band = incoming.edges.filter((edge) => left >= edge).length
-        shown = incoming.chances[band]
-        note =
-          (left >= 0
-            ? `${dayName(next.date, board.today)}: the incoming flight leaves the plane ${duration(left)} on the ground.`
-            : `${dayName(next.date, board.today)}: the incoming flight gets in ${duration(-left)} after this one is due out.`) +
-          ` Before today's times it was ${about(chance).toLowerCase()}.`
+        if (arrival?.state === "cancelled") {
+          note = `The flight that should bring the plane is listed as cancelled, so expect changes.`
+        } else if (arrival && arrival.arrival_minutes !== null) {
+          const left = minutesBetween(`${arrival.date}T${arrival.scheduled}`, scheduled) - arrival.arrival_minutes
+          const band = incoming.edges.filter((edge) => left >= edge).length
+          shown = incoming.chances[band]
+          note =
+            (left >= 0
+              ? `${dayName(next.date, board.today)}: the incoming flight leaves the plane ${duration(left)} on the ground.`
+              : `${dayName(next.date, board.today)}: the incoming flight gets in ${duration(-left)} after this one is due out.`) +
+            ` Before today's times it was ${about(chance).toLowerCase()}.`
+        }
       }
+      // On the ground, times can still slip, so the chance stays until it has taken off.
+      if (!departure && airborne && next.state === "expected" && next.minutes !== null) expected = next
+    }
+  } else if (board) {
+    const today = board.flights.filter((f) => f.date === board.today)
+    if (today.some((f) => ["departed", "arrived", "landed"].includes(f.state))) {
+      note = `Today's flight has already ${departure ? "left" : "landed"}. This is for the next one, from past records.`
+    } else if (today.some((f) => f.state === "cancelled")) {
+      note = "Today's flight is listed as cancelled. This is for the next one, from past records."
     }
   }
 
-  const level = delayed ? LEVELS[0] : LEVELS.find((l) => rounded(shown) >= l.from)!
-  const advice = delayed ? "Check the new time before you set off." : level[direction]
+  let title = `Chance of ${departure ? "leaving" : "arriving"} 30+ minutes late`
+  let level = delayed ? LEVELS[0] : LEVELS.find((l) => rounded(shown) >= l.from)!
+  let value = delayed ? "Already delayed" : about(shown)
+  let message = delayed ? "Check the new time before you set off." : `${level.name}. ${level[direction]}`
+
+  if (board && expected) {
+    const minutes = expected.minutes!
+    title = `Arrival outlook · ${dayName(expected.date, board.today)}`
+    level = minutes >= 15 ? LEVELS[1] : LEVELS[2]
+    value = minutes <= -5 ? "Expected early" : minutes < 5 ? "Expected on time" : `Expected ${minutes} min late`
+    message = minutes >= 15 ? "A bit late, but under 30 minutes for now." : "No delay expected right now."
+    note = `Going by the airport's time, ${expected.time}, which can still change. Past records alone gave ${about(chance).toLowerCase()} for 30+ minutes late.`
+  }
 
   return (
     <div className={`rise rounded-xl border p-4 ${level.box}`}>
-      <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
-        Chance of {direction === "departure" ? "leaving" : "arriving"} 30+ minutes late
-      </p>
-      <p className={`mt-1 text-3xl font-bold ${level.text}`}>{delayed ? "Already delayed" : about(shown)}</p>
-      <p className="mt-1 font-bold">
-        {!delayed && `${level.name}. `}
-        {advice}
-      </p>
+      <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">{title}</p>
+      <p className={`mt-1 text-3xl font-bold ${level.text}`}>{value}</p>
+      <p className="mt-1 font-bold">{message}</p>
       <p className="mt-1 text-sm text-muted-foreground">{note}</p>
     </div>
   )

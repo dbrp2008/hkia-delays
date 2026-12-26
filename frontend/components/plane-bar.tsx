@@ -13,15 +13,16 @@ type Position = {
   age_seconds: number
 }
 
-type Track =
+export type Track =
   | { flying: false }
   | { flying: true; departed: boolean; from: string; to: string; position: Position | null }
 
 const OLD = 90 // seconds: after this, say how long ago it was seen
 const EVERY = 30_000
 
-function useTrack(query: string) {
+export function useTrack(number: string, direction: string, cargo: boolean) {
   const [reply, setReply] = useState<{ query: string; track: Track } | null>(null)
+  const query = new URLSearchParams({ number, direction, cargo: String(cargo) }).toString()
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -64,9 +65,7 @@ function Source({ name }: { name: "adsb.lol" | "adsb.fi" }) {
   )
 }
 
-export function PlaneBar({ number, direction, cargo }: { number: string; direction: string; cargo: boolean }) {
-  const track = useTrack(new URLSearchParams({ number, direction, cargo: String(cargo) }).toString())
-
+export function PlaneBar({ track }: { track: Track | null }) {
   if (!track?.flying) return null
 
   const { position, from, to } = track

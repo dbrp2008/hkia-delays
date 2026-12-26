@@ -2,7 +2,7 @@
 import { Chance } from "@/components/chance"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
-import { PlaneBar } from "@/components/plane-bar"
+import { PlaneBar, useTrack } from "@/components/plane-bar"
 import { Stat } from "@/components/stat"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -46,6 +46,10 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
   const departure = flight.direction === "departure"
   const live = useLive(flight.flight_no, flight.direction, flight.cargo)
   const inbound = useLive(flight.incoming?.flight_no, "arrival", false)
+  const track = useTrack(flight.flight_no, flight.direction, flight.cargo)
+  // In the air, or should be. A plane seen on the ground at the far end hasn't left yet.
+  const airborne =
+    track?.flying === true && !(track.position?.on_ground && track.position.progress < 0.5)
   const verb = departure ? "Left" : "Arrived"
   // One scale for the whole chart: late bars go up from zero, early bars go down.
   // The top is at least 30 minutes, so tiny delays don't look dramatic.
@@ -78,7 +82,7 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
 
         <LiveStatus live={live} />
 
-        <PlaneBar number={flight.flight_no} direction={flight.direction} cargo={flight.cargo} />
+        <PlaneBar track={track} />
 
         <Chance
           direction={flight.direction}
@@ -87,6 +91,7 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
           incoming={flight.incoming}
           live={live}
           inbound={inbound}
+          airborne={airborne}
         />
 
         {airline ? (
