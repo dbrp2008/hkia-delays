@@ -16,7 +16,7 @@ type Search =
   | { state: "idle" }
   | { state: "loading" }
   | { state: "found"; flights: Flight[] }
-  | { state: "not_found"; typed: string; suggestion: string | null }
+  | { state: "not_found"; typed: string; suggestions: { number: string; place: string }[] }
   | { state: "format"; typed: string }
   | { state: "error" }
 
@@ -42,7 +42,7 @@ export default function Page() {
       const reply = await fetch(`/api/flight?number=${encodeURIComponent(typed)}`)
       const data = await reply.json()
       if (reply.ok) setSearch({ state: "found", flights: data.results })
-      else if (reply.status === 404) setSearch({ state: "not_found", typed, suggestion: data.suggestion })
+      else if (reply.status === 404) setSearch({ state: "not_found", typed, suggestions: data.suggestions })
       else if (reply.status === 400) setSearch({ state: "format", typed })
       else setSearch({ state: "error" })
     } catch {
@@ -122,16 +122,24 @@ export default function Page() {
             <CardContent className="space-y-3">
               <p className="text-xl font-bold">No record of {search.typed.toUpperCase()}</p>
               <p>We haven&apos;t seen it at HKG in the last 3 months. Check the number on your booking.</p>
-              {search.suggestion && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setText(search.suggestion!)
-                    lookUp(search.suggestion!)
-                  }}
-                >
-                  Did you mean {search.suggestion}?
-                </Button>
+              {search.suggestions.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-muted-foreground">Did you mean one of these?</p>
+                  {search.suggestions.map((offer) => (
+                    <Button
+                      key={offer.number}
+                      variant="outline"
+                      className="mr-2 h-auto min-h-10 whitespace-normal"
+                      onClick={() => {
+                        setText(offer.number)
+                        lookUp(offer.number)
+                      }}
+                    >
+                      <span className="font-mono font-bold text-amber">{offer.number}</span>
+                      {offer.place}
+                    </Button>
+                  ))}
+                </div>
               )}
             </CardContent>
           </Card>

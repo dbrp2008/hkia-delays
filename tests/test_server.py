@@ -20,8 +20,8 @@ class FlightEndpointTest(unittest.TestCase):
         def query(sql, **params):
             if "number_normalised = :number" in sql:
                 return rows
-            if "DISTINCT number_normalised" in sql:
-                return [{"number": n} for n in known]
+            if "n.number_normalised LIKE" in sql:
+                return [{"number": n, "records": 5, "place": "LAX", "direction": "departure"} for n in known]
             return [{"counted": 500, "late30": 40}]
         return create_app(query).test_client().get(url)
 
@@ -46,7 +46,7 @@ class FlightEndpointTest(unittest.TestCase):
     def test_not_found_suggests_a_close_number(self):
         reply = self.get("/api/flight?number=XX102", [], known=["XX101", "XX900"])
         self.assertEqual(reply.status_code, 404)
-        self.assertEqual(reply.get_json()["suggestion"], "XX101")
+        self.assertEqual([s["number"] for s in reply.get_json()["suggestions"]], ["XX 101"])
 
     def test_not_a_flight_number(self):
         self.assertEqual(self.get("/api/flight?number=hello", []).status_code, 400)

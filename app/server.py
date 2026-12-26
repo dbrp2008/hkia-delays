@@ -4,16 +4,16 @@ Run from the project folder:  python -m app.server
 """
 import os
 from datetime import datetime, timedelta
-from difflib import get_close_matches
 from pathlib import Path
 
 from flask import Flask, g, jsonify, request, send_from_directory
 
 from app.airline_codes import load as load_airline_codes, two_letter
 from app.airport_names import label, load as load_airport_names
-from app.flight_number import PATTERN, normalise
+from app.flight_number import normalise
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
+from app.suggest import split, suggestions
 from app.stats import FEW, MIN_RANKED, rank, summarise
 from app.warnings_hko import Warnings
 from collect import DAYS_BACK, HKT
@@ -42,6 +42,18 @@ RANKING_ROWS = """
     WHERE direction = :direction AND is_cargo = :cargo AND service_date >= :since
     GROUP BY flight_no
     HAVING count(delay_minutes) >= :minimum
+"""
+
+
+# Flights a mistyped number might have meant: the same airline, or the same digits.
+NEARBY_NUMBERS = """
+    SELECT n.number_normalised AS number, count(*) AS records,
+           (array_agg(array_to_string(f.places, ', ') ORDER BY f.direction = 'departure' DESC, f.service_date DESC))[1] AS place,
+           (array_agg(f.direction ORDER BY f.direction = 'departure' DESC, f.service_date DESC))[1] AS direction
+    FROM flight_numbers n JOIN flights f ON f.id = n.flight_id
+    WHERE (n.number_normalised LIKE :start OR n.number_normalised LIKE :end)
+          AND f.service_date >= :since
+    GROUP BY n.number_normalised
 """
 
 
@@ -89,12 +101,16 @@ def create_app(query=database_query, live_feed=None, warnings=None):
 
         rows = query(FLIGHT_ROWS, number=number, since=since())
         if not rows:
-            airline = PATTERN.fullmatch(number).group(1)
-            known = [r["number"] for r in query(
-                "SELECT DISTINCT number_normalised AS number FROM flight_numbers "
-                "WHERE number_normalised LIKE :start", start=airline + "%")]
-            close = get_close_matches(number, known, n=1, cutoff=0.75)
-            return jsonify(error="not_found", suggestion=close[0] if close else None), 404
+            airline, digits = split(number)
+            known = {r["number"]: r for r in query(
+                NEARBY_NUMBERS, start=airline + "%", end="%" + digits, since=since())}
+            offers = []
+            for near in suggestions(number, {n: r["records"] for n, r in known.items()}):
+                code, rest = split(near)
+                way = "to" if known[near]["direction"] == "departure" else "from"
+                cities = ", ".join(named(known[near]["place"].split(", ")))
+                offers.append({"number": f"{code} {rest}", "place": f"{way} {cities}"})
+            return jsonify(error="not_found", suggestions=offers), 404
 
         # Departures, arrivals, passenger and cargo are never mixed together.
         groups = {}
