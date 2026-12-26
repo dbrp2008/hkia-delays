@@ -6,6 +6,8 @@ data/
 
 # Private notes for local use
 README_FOR_AI.md
+AGENTS.md
+CLAUDE.md
 
 # Python
 __pycache__/
