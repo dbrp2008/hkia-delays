@@ -146,6 +146,9 @@ def create_app(query=database_query, live_feed=None, warnings=None):
                     airline=latest["airline"], direction=direction,
                     cargo=is_cargo, since=since())[0]
                 result["airline"] = {"code": latest["airline"], **total}
+            # The number typed can be a codeshare: another airline's number for this flight.
+            if normalise(latest["flight_no"]) != number:
+                result["redirected_from"] = " ".join(split(number))
             result["incoming"] = None
             if direction == "departure" and not is_cargo:
                 prefix = latest["flight_no"].split()[0] + " %"

@@ -51,6 +51,12 @@ class FlightEndpointTest(unittest.TestCase):
         self.assertEqual(reply["through"][0]["flight_no"], "XX 101")
         self.assertEqual([r["leg"] for r in reply["results"]], [1, 2])
 
+    def test_codeshare_says_where_it_was_redirected_from(self):
+        codeshare = self.get("/api/flight?number=YY999", [row(1, 0)]).get_json()["results"][0]
+        self.assertEqual((codeshare["flight_no"], codeshare["redirected_from"]), ("XX 101", "YY 999"))
+        direct = self.get("/api/flight?number=xx101", [row(1, 0)]).get_json()["results"][0]
+        self.assertNotIn("redirected_from", direct)
+
     def test_departure_names_its_incoming_flight(self):
         rows = [row(d, 0) for d in range(12)]
         arrivals = [{**r, "direction": "arrival", "flight_no": "XX 100", "scheduled_time": time(8, 0)} for r in rows]

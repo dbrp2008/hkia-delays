@@ -25,6 +25,7 @@ export type Flight = {
   airline: { code: string; counted: number; late30: number } | null
   incoming: Incoming | null
   leg?: 1 | 2 // set when the flight carries on under the same number
+  redirected_from?: string // the codeshare number that was typed
 }
 
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-")
@@ -58,6 +59,11 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
         </div>
         <div>
           <p className="font-mono text-4xl font-bold text-amber-text">{flight.flight_no}</p>
+          {flight.redirected_from && (
+            <p className="text-sm text-muted-foreground">
+              {flight.redirected_from} is a codeshare on {flight.flight_no}.
+            </p>
+          )}
           <p className="text-muted-foreground">
             {flight.leg ? `Leg ${flight.leg}: ` : ""}
             {departure ? (flight.leg ? "Hong Kong to" : "To") : "From"} {flight.places.join(", ")}
