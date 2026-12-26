@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import { duration } from "@/lib/duration"
 
-type Entry = {
+export type Entry = {
   date: string
   scheduled: string
   state: "departed" | "arrived" | "landed" | "expected" | "cancelled" | "waiting" | "other"
@@ -11,7 +11,7 @@ type Entry = {
   status: string
 }
 
-type Live = { today: string; checked: string; flights: Entry[] }
+export type Live = { today: string; checked: string; flights: Entry[] }
 
 function late(minutes: number | null) {
   if (minutes === null) return ""
@@ -25,7 +25,7 @@ function when(entry: Entry) {
   return other ? `${entry.time} on ${other[1]}` : entry.time
 }
 
-function sentence(entry: Entry) {
+export function sentence(entry: Entry) {
   switch (entry.state) {
     case "departed":
       return `Departed ${when(entry)}${late(entry.minutes)}`
@@ -44,7 +44,7 @@ function sentence(entry: Entry) {
   }
 }
 
-function colour(entry: Entry) {
+export function colour(entry: Entry) {
   if (entry.state === "cancelled" || (entry.minutes ?? 0) >= 30) return "text-late"
   if ((entry.minutes ?? 0) >= 15) return "text-amber"
   return ""

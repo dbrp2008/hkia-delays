@@ -1,4 +1,5 @@
 // The arrival that probably brings the plane for a departure, and what that has meant.
+import { IncomingToday } from "@/components/incoming-today"
 import { duration } from "@/lib/duration"
 
 type Count = { late: number; total: number }
@@ -14,7 +15,7 @@ export type Incoming = {
 
 const times = (count: Count) => `${count.late} of ${count.total} ${count.total === 1 ? "time" : "times"}`
 
-export function IncomingFlight({ incoming }: { incoming: Incoming }) {
+export function IncomingFlight({ incoming, departs }: { incoming: Incoming; departs: string }) {
   const { after_late, otherwise } = incoming
 
   return (
@@ -23,6 +24,7 @@ export function IncomingFlight({ incoming }: { incoming: Incoming }) {
         Likely incoming flight: <span className="font-mono font-bold text-amber">{incoming.flight_no}</span> from{" "}
         {incoming.place}, due {incoming.scheduled}, {duration(incoming.ground_minutes)} before this one.
       </p>
+      <IncomingToday number={incoming.flight_no} departs={departs} arrives={incoming.scheduled} />
       {after_late.total > 0 ? (
         <p className="font-bold">
           When it arrived 30+ minutes late, this flight left 30+ minutes late {times(after_late)}.

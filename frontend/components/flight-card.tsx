@@ -101,7 +101,7 @@ export function FlightCard({ flight }: { flight: Flight }) {
           </>
         )}
 
-        {flight.incoming && <IncomingFlight incoming={flight.incoming} />}
+        {flight.incoming && <IncomingFlight incoming={flight.incoming} departs={flight.scheduled} />}
 
         {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
 
