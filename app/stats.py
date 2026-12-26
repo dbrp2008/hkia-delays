@@ -3,6 +3,8 @@ from statistics import median
 
 FEW = 10          # under this many records, don't judge a flight on its own
 RECENT = 14       # how many flights the bar chart shows
+MIN_RANKED = 30   # records a flight needs before it is ranked
+TOP = 10          # how many flights each ranking table shows
 
 
 def summarise(rows):
@@ -23,3 +25,18 @@ def summarise(rows):
         "recent": [{"date": r["service_date"].isoformat(), "minutes": r["delay_minutes"]}
                    for r in timed[-RECENT:]],
     }
+
+
+def rank(rows, sort):
+    """Split flights into the most and least delayed.
+
+    rows: dicts with flight_no, counted, late30, average and place.
+    sort: "share" (of flights 30+ minutes late) or "average" (delay in minutes).
+    Ties are settled by the other measure, then by who has more records.
+    """
+    share = lambda r: r["late30"] / r["counted"]
+    average = lambda r: r["average"]
+    first, second = (share, average) if sort == "share" else (average, share)
+    worst = sorted(rows, key=lambda r: (-first(r), -second(r), -r["counted"], r["flight_no"]))
+    best = sorted(rows, key=lambda r: (first(r), second(r), -r["counted"], r["flight_no"]))
+    return worst[:TOP], best[:TOP]

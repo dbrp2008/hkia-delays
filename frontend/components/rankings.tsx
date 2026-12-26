@@ -1,0 +1,124 @@
+// The most and least delayed flights, with filters.
+import { useEffect, useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+
+type Row = { flight_no: string; place: string; counted: number; late30: number; average: number }
+type Reply = { ranked: number; minimum: number; worst: Row[]; best: Row[] }
+
+const CHOICES = {
+  direction: [["departure", "Departures"], ["arrival", "Arrivals"]],
+  cargo: [["false", "Passenger"], ["true", "Cargo"]],
+  sort: [["share", "By 30+ min share"], ["average", "By average delay"]],
+} as const
+
+type Key = keyof typeof CHOICES
+
+export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
+  const [choice, setChoice] = useState<Record<Key, string>>({ direction: "departure", cargo: "false", sort: "share" })
+  const [result, setResult] = useState<{ query: string; data: Reply | null } | null>(null)
+  const query = new URLSearchParams(choice).toString()
+
+  useEffect(() => {
+    let current = true // ignore a slow reply to an earlier choice
+    fetch(`/api/rankings?${query}`)
+      .then((reply) => (reply.ok ? reply.json() : null))
+      .catch(() => null)
+      .then((data) => current && setResult({ query, data }))
+    return () => {
+      current = false
+    }
+  }, [query])
+
+  const loading = result?.query !== query
+  const data = loading ? null : result.data
+  const place = choice.direction === "departure" ? "To" : "From"
+
+  return (
+    <section className="mt-8 space-y-4">
+      <h1 className="text-4xl font-bold">Rankings</h1>
+      <div className="flex flex-wrap gap-3">
+        {(Object.keys(CHOICES) as Key[]).map((key) => (
+          <div key={key} className="flex flex-wrap gap-1 rounded-xl border border-border bg-black/40 p-1">
+            {CHOICES[key].map(([value, label]) => (
+              <Button
+                key={value}
+                variant="ghost"
+                aria-pressed={choice[key] === value}
+                className="h-10 aria-pressed:bg-muted aria-pressed:text-amber"
+                onClick={() => setChoice({ ...choice, [key]: value })}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <div aria-live="polite" className="space-y-4">
+        {loading && <p className="text-muted-foreground">Ranking the flights...</p>}
+        {!loading && !data && <p className="text-late">Something went wrong. Try again in a minute.</p>}
+        {data && (
+          <>
+            <p className="text-sm text-muted-foreground">
+              {data.ranked} flights have {data.minimum} or more records in the last 3 months. Average delay counts
+              early flights as 0 minutes. Select a flight to see its record.
+            </p>
+            {data.ranked > 0 && (
+              <>
+                <Table title="Most delayed" rows={data.worst} place={place} onPick={onPick} />
+                <Table title="Least delayed" rows={data.best} place={place} onPick={onPick} />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function Table({ title, rows, place, onPick }: { title: string; rows: Row[]; place: string; onPick: (flight: string) => void }) {
+  return (
+    <Card className="rise">
+      <CardContent>
+        <h2 className="mb-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">{title}</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full font-mono text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="py-2 text-left">Flight</th>
+                <th scope="col" className="px-2 text-left">{place}</th>
+                <th scope="col" className="px-2 text-right">30+ late</th>
+                <th scope="col" className="px-2 text-right">Average</th>
+                <th scope="col" className="text-right">Flights</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const share = Math.round((row.late30 / row.counted) * 100)
+                return (
+                  <tr key={row.flight_no} className="border-t border-border">
+                    <th scope="row" className="py-1 text-left whitespace-nowrap">
+                      <button
+                        type="button"
+                        className="min-h-9 cursor-pointer font-bold text-amber underline-offset-4 hover:underline"
+                        onClick={() => onPick(row.flight_no)}
+                      >
+                        {row.flight_no}
+                      </button>
+                    </th>
+                    <td className="px-2">{row.place}</td>
+                    <td className={`px-2 text-right ${share >= 30 ? "text-late" : ""}`}>{share}%</td>
+                    <td className="px-2 text-right whitespace-nowrap">{Math.round(row.average)} min</td>
+                    <td className="text-right">{row.counted}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}

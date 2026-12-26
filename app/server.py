@@ -12,7 +12,7 @@ from flask import Flask, g, jsonify, request, send_from_directory
 from app.flight_number import PATTERN, normalise
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
-from app.stats import FEW, summarise
+from app.stats import FEW, MIN_RANKED, rank, summarise
 from app.warnings_hko import Warnings
 from collect import DAYS_BACK, HKT
 
@@ -24,6 +24,22 @@ FLIGHT_ROWS = """
     FROM flights f JOIN flight_numbers n ON n.flight_id = f.id
     WHERE n.number_normalised = :number AND f.service_date >= :since
     ORDER BY f.service_date, f.scheduled_time
+"""
+
+
+# greatest() counts an early flight as 0. The FILTER matters: without it, a flight
+# with no time (such as a cancelled one) would also count as 0.
+RANKING_ROWS = """
+    SELECT flight_no,
+           count(delay_minutes) AS counted,
+           count(*) FILTER (WHERE delay_minutes >= 30) AS late30,
+           (avg(greatest(delay_minutes, 0))
+                FILTER (WHERE delay_minutes IS NOT NULL))::float AS average,
+           mode() WITHIN GROUP (ORDER BY array_to_string(places, ', ')) AS place
+    FROM flights
+    WHERE direction = :direction AND is_cargo = :cargo AND service_date >= :since
+    GROUP BY flight_no
+    HAVING count(delay_minutes) >= :minimum
 """
 
 
@@ -122,6 +138,19 @@ def create_app(query=database_query, live_feed=None, warnings=None):
         if current is None:
             return jsonify(error="unavailable"), 502
         return jsonify(warnings=current)
+
+    @app.get("/api/rankings")
+    def rankings():
+        direction = request.args.get("direction")
+        cargo = request.args.get("cargo")
+        sort = request.args.get("sort")
+        if (direction not in ("departure", "arrival") or cargo not in ("true", "false")
+                or sort not in ("share", "average")):
+            return jsonify(error="format"), 400
+        rows = query(RANKING_ROWS, direction=direction, cargo=cargo == "true",
+                     since=since(), minimum=MIN_RANKED)
+        worst, best = rank(rows, sort)
+        return jsonify(ranked=len(rows), minimum=MIN_RANKED, worst=worst, best=best)
 
     @app.get("/api/summary")
     def summary():

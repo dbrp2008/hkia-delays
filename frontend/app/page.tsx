@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 
 import { FlightCard, type Flight } from "@/components/flight-card"
+import { Rankings } from "@/components/rankings"
 import { Flap, Stat } from "@/components/stat"
 import { WarningBanner } from "@/components/warning-banner"
 import { Button } from "@/components/ui/button"
@@ -22,6 +23,7 @@ type Search =
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-")
 
 export default function Page() {
+  const [view, setView] = useState<"search" | "rankings">("search")
   const [text, setText] = useState("")
   const [search, setSearch] = useState<Search>({ state: "idle" })
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -50,13 +52,39 @@ export default function Page() {
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-8">
-      <div className="font-mono text-sm font-bold tracking-[0.2em]">
-        <span className="mr-2 rounded bg-amber px-2 py-1 text-black">HKG</span>DELAY BOARD
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="font-mono text-sm font-bold tracking-[0.2em]">
+          <span className="mr-2 rounded bg-amber px-2 py-1 text-black">HKG</span>DELAY BOARD
+        </div>
+        <nav className="flex gap-1">
+          {(["search", "rankings"] as const).map((name) => (
+            <Button
+              key={name}
+              variant="ghost"
+              aria-current={view === name ? "page" : undefined}
+              className="h-10 capitalize aria-[current=page]:bg-muted aria-[current=page]:text-amber"
+              onClick={() => setView(name)}
+            >
+              {name}
+            </Button>
+          ))}
+        </nav>
       </div>
 
       <WarningBanner />
 
+      {view === "rankings" && (
+        <Rankings
+          onPick={(flight) => {
+            setView("search")
+            setText(flight)
+            lookUp(flight)
+            window.scrollTo(0, 0)
+          }}
+        />
+      )}
 
+      <div hidden={view !== "search"}>
       <h1 className="mt-10 text-4xl leading-tight font-bold sm:text-6xl">
         Is your Hong Kong flight
         <br />
@@ -137,6 +165,8 @@ export default function Page() {
           </CardContent>
         </Card>
       )}
+
+      </div>
 
       <footer className="mt-10 text-xs text-muted-foreground">
         Flight data: Airport Authority Hong Kong via{" "}

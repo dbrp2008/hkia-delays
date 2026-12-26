@@ -52,5 +52,27 @@ class FlightEndpointTest(unittest.TestCase):
         self.assertEqual(self.get("/api/flight?number=hello", []).status_code, 400)
 
 
+def ranked(number, late30, average, counted=40):
+    return {"flight_no": number, "counted": counted, "late30": late30,
+            "average": average, "place": "LAX"}
+
+
+@unittest.skipIf(create_app is None, "Flask not installed")
+class RankingsEndpointTest(unittest.TestCase):
+    ROWS = [ranked("XX 1", 20, 10.0), ranked("XX 2", 5, 50.0), ranked("XX 3", 0, 2.0)]
+
+    def get(self, sort):
+        client = create_app(lambda sql, **params: list(self.ROWS)).test_client()
+        return client.get(f"/api/rankings?direction=departure&cargo=false&sort={sort}")
+
+    def test_the_two_sorts_can_disagree(self):
+        self.assertEqual(self.get("share").get_json()["worst"][0]["flight_no"], "XX 1")
+        self.assertEqual(self.get("average").get_json()["worst"][0]["flight_no"], "XX 2")
+        self.assertEqual(self.get("share").get_json()["best"][0]["flight_no"], "XX 3")
+
+    def test_bad_choice_is_rejected(self):
+        self.assertEqual(self.get("luck").status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()
