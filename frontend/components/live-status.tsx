@@ -13,7 +13,8 @@ export type Entry = {
   callsign: string // what the plane transmits, such as "CPA234"; may be empty
 }
 
-export type Live = { today: string; checked: string; flights: Entry[] }
+// checked: when we asked. as_of: how recent the airport's reply was.
+export type Live = { today: string; checked: string; as_of: string; flights: Entry[] }
 
 function late(minutes: number | null) {
   if (minutes === null) return ""
@@ -105,7 +106,7 @@ export function LiveStatus({ live, covered }: { live: Live | "failed" | null; co
             </div>
           ))}
           <p className="mt-2 text-sm text-muted-foreground">
-            From the airport&apos;s feed, checked {live.checked} Hong Kong time. May be wrong or delayed.
+            From the airport&apos;s feed, as of {live.as_of} Hong Kong time. May be wrong or delayed.
           </p>
         </>
       )}

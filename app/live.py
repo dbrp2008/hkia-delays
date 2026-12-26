@@ -3,15 +3,18 @@
 This is kept apart from the past stats: nothing here is saved to the database,
 and it can be switched off (see LIVE_STATUS in .env).
 """
+import json
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from urllib.request import Request, urlopen
 
 from app.delay import delay_minutes
 from app.flight_number import normalise
-from collect import FEEDS, HKT, fetch
+from collect import FEEDS, HKT, URL
 
-KEEP_SECONDS = 300      # reuse one reply for 5 minutes
+KEEP_SECONDS = 60       # reuse one reply for a minute
+NEW_COPY_SECONDS = 300  # how often to make the airport's network fetch a new copy
 RETRY_SECONDS = 60      # after a failure, wait before asking again
 
 FEED_NAMES = {          # (direction, is_cargo): feed
@@ -22,34 +25,52 @@ FEED_NAMES = {          # (direction, is_cargo): feed
 }
 
 
+def fetch_fresh(day, cargo, arrival):
+    """Today's feed, and how old the copy we were given is, in seconds.
+
+    The airport's content network goes on serving a saved copy for hours. The
+    value at the end of the address changes every 5 minutes, so the network has
+    to ask the airport again, but no more often than that.
+    """
+    url = URL.format(day, cargo, arrival) + f"&t={int(time.time() // NEW_COPY_SECONDS)}"
+    request = Request(url, headers={"User-Agent": "hkia-delays/1.0"})
+    with urlopen(request, timeout=30) as response:
+        return json.load(response), int(response.headers.get("Age") or 0)
+
+
 class LiveFeed:
     """Fetches today's feed, and shares each reply between visitors."""
 
-    def __init__(self, fetcher=fetch, clock=time.monotonic):
+    def __init__(self, fetcher=fetch_fresh, clock=time.monotonic):
         self.fetcher = fetcher
         self.clock = clock
-        self.saved = {}                 # (day, feed): (expires, checked_at, data or None)
+        self.saved = {}                 # (day, feed): (expires, checked, data or None, as_of)
         self.lock = threading.Lock()    # so two visitors don't both ask the airport
 
     def get(self, day, feed):
-        """Return (data, time checked). Raises OSError if the airport can't be read."""
+        """Return (data, time checked, time the data is from).
+
+        Raises OSError if the airport can't be read.
+        """
         with self.lock:
             entry = self.saved.get((day, feed))
             if entry is None or self.clock() >= entry[0]:
-                checked = datetime.now(HKT).strftime("%H:%M")
+                now = datetime.now(HKT)
+                age = 0
                 try:
-                    data = self.fetcher(day, *FEEDS[feed])
+                    data, age = self.fetcher(day, *FEEDS[feed])
                     if not isinstance(data, list):
                         data = None
                 except (OSError, ValueError):
                     data = None
                 keep = KEEP_SECONDS if data is not None else RETRY_SECONDS
-                entry = (self.clock() + keep, checked, data)
+                entry = (self.clock() + keep, now.strftime("%H:%M"), data,
+                         (now - timedelta(seconds=age)).strftime("%H:%M"))
                 self.saved = {k: v for k, v in self.saved.items() if k[0] == day}
                 self.saved[(day, feed)] = entry
         if entry[2] is None:
             raise OSError("the airport feed could not be read")
-        return entry[2], entry[1]
+        return entry[2], entry[1], entry[3]
 
 
 def describe(block_date, scheduled, status):

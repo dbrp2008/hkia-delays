@@ -128,7 +128,7 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
   const covered = coveredEntry(live, direction, airborne, position)
   const arriving = arrivalNow(live, direction, position)
   // Said here because the live status box no longer shows this flight.
-  const source = board ? `From the airport's feed, checked ${board.checked} Hong Kong time.` : ""
+  const source = board ? `From the airport's feed, as of ${board.as_of} Hong Kong time.` : ""
 
   if (board && next) {
     const scheduled = `${next.date}T${next.scheduled}`

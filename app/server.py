@@ -229,10 +229,10 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             return jsonify(error="format"), 400
         today = datetime.now(HKT).date().isoformat()
         try:
-            data, checked = live_feed.get(today, FEED_NAMES[key])
+            data, checked, as_of = live_feed.get(today, FEED_NAMES[key])
         except OSError:
             return jsonify(error="unavailable"), 502
-        return jsonify(today=today, checked=checked, flights=find(data, number))
+        return jsonify(today=today, checked=checked, as_of=as_of, flights=find(data, number))
 
     # The plane bar. It needs the live feed to know whether a flight should be flying.
     @app.get("/api/position")
@@ -245,7 +245,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             return jsonify(error="format"), 400
         now = datetime.now(HKT)
         try:
-            data, _ = live_feed.get(now.date().isoformat(), FEED_NAMES[key])
+            data = live_feed.get(now.date().isoformat(), FEED_NAMES[key])[0]
             return jsonify(track(find(data, number), key[0], now, coords, positions))
         except OSError:
             return jsonify(error="unavailable"), 502

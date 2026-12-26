@@ -17,7 +17,7 @@ A web app that shows how often a flight to or from Hong Kong International Airpo
 - Shows a banner when the Hong Kong Observatory has a typhoon, rainstorm or thunderstorm warning in force.
 - Collects new flight data every day. Yesterday appears first, marked as still updating, and is refreshed on later runs.
 
-Shows today's status from the airport's live feed, which may be wrong or delayed.
+Shows today's status from the airport's live feed, which may be wrong or delayed, with the time the data is from. The airport's network keeps serving old copies, so the site makes it fetch a new one every 5 minutes at most.
 
 ## Limits
 

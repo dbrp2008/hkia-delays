@@ -1,6 +1,8 @@
+import io
 import unittest
+from unittest.mock import patch
 
-from app.live import LiveFeed, describe, find
+from app.live import LiveFeed, describe, fetch_fresh, find
 
 DATA = [{"date": "2026-12-27", "list": [
     {"time": "22:45", "status": "Est at 02:00 (28/12/2026)",
@@ -36,7 +38,7 @@ class FindTest(unittest.TestCase):
 class CacheTest(unittest.TestCase):
     def test_one_request_is_shared_until_it_expires(self):
         calls, now = [], [0]
-        feed = LiveFeed(fetcher=lambda *args: calls.append(args) or DATA, clock=lambda: now[0])
+        feed = LiveFeed(fetcher=lambda *args: calls.append(args) or (DATA, 0), clock=lambda: now[0])
         feed.get("2026-12-27", "passenger-departures")
         feed.get("2026-12-27", "passenger-departures")
         self.assertEqual(len(calls), 1)
@@ -56,6 +58,29 @@ class CacheTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 feed.get("2026-12-27", "passenger-departures")
         self.assertEqual(len(calls), 1)
+
+
+class FreshCopyTest(unittest.TestCase):
+    def test_address_changes_every_5_minutes_and_age_is_read(self):
+        asked = []
+
+        def fake(request, timeout):
+            asked.append(request.full_url)
+            reply = io.BytesIO(b"[]")
+            reply.headers = {"Age": "42"}
+            return reply
+
+        with patch("app.live.urlopen", fake):
+            for seconds in (600, 899, 900):
+                with patch("app.live.time.time", lambda: seconds):
+                    self.assertEqual(fetch_fresh("2026-12-27", "false", "true"), ([], 42))
+        self.assertEqual(asked[0], asked[1])
+        self.assertNotEqual(asked[1], asked[2])
+
+    def test_old_copy_is_dated_earlier_than_it_was_checked(self):
+        feed = LiveFeed(fetcher=lambda *args: (DATA, 3600), clock=lambda: 0)
+        _, checked, as_of = feed.get("2026-12-27", "passenger-departures")
+        self.assertNotEqual(checked, as_of)
 
 
 class ArrivalMinutesTest(unittest.TestCase):
