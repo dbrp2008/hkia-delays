@@ -1,5 +1,5 @@
 // Everything shown for one flight in one direction.
-import { Chance } from "@/components/chance"
+import { Chance, todayHasGone } from "@/components/chance"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
 import { PlaneBar, useTrack } from "@/components/plane-bar"
@@ -59,6 +59,25 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
   const above = highest * pixelsPerMinute + 20 // 20px leaves room for the number
   const below = earliest ? earliest * pixelsPerMinute + 20 : 0
 
+  const outlook = (
+    <Chance
+      key="outlook"
+      direction={flight.direction}
+      chance={flight.chance}
+      fewRecords={airline !== null}
+      incoming={flight.incoming}
+      live={live}
+      inbound={inbound}
+      airborne={airborne}
+    />
+  )
+  const status = (
+    <div key="status" className="space-y-4">
+      <LiveStatus live={live} />
+      <PlaneBar track={track} />
+    </div>
+  )
+
   return (
     <Card className="rise">
       <CardContent className="space-y-4">
@@ -80,23 +99,20 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
           </p>
         </div>
 
-        <LiveStatus live={live} />
+        {/* The answer comes first, unless today's flight has gone and it is about a later one. */}
+        {todayHasGone(live) ? [status, outlook] : [outlook, status]}
 
-        <PlaneBar track={track} />
-
-        <Chance
-          direction={flight.direction}
-          chance={flight.chance}
-          fewRecords={airline !== null}
-          incoming={flight.incoming}
-          live={live}
-          inbound={inbound}
-          airborne={airborne}
-        />
+        {flight.incoming && <IncomingFlight
+            incoming={flight.incoming}
+            departs={flight.scheduled}
+            onPick={onPick}
+            sameNumber={flight.incoming.flight_no === flight.flight_no}
+            live={inbound}
+          />}
 
         {airline ? (
           <div className="space-y-2">
-            <p className="text-2xl font-bold">
+            <p className="text-lg font-bold">
               Only {stats.counted} records, too few to judge this flight.
             </p>
             <p>
@@ -108,7 +124,7 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
           </div>
         ) : (
           <>
-            <p className="text-2xl font-bold">
+            <p className="text-lg font-bold">
               {verb} 30+ minutes late on{" "}
               <span className="text-amber-text">
                 {stats.late30} of its last {stats.counted}
@@ -129,14 +145,6 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
             </div>
           </>
         )}
-
-        {flight.incoming && <IncomingFlight
-            incoming={flight.incoming}
-            departs={flight.scheduled}
-            onPick={onPick}
-            sameNumber={flight.incoming.flight_no === flight.flight_no}
-            live={inbound}
-          />}
 
         {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
 

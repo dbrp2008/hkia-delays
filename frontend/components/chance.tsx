@@ -15,6 +15,21 @@ type Props = {
 
 const minutesBetween = (from: string, to: string) => (Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 60_000
 
+// The next one that hasn't gone. A silent entry from yesterday is left out.
+const nextFlight = (board: Live) =>
+  board.flights.find(
+    (f) => ["waiting", "expected", "other"].includes(f.state) && !(f.date < board.today && f.state === "waiting"),
+  )
+
+const GONE = ["departed", "arrived", "landed"]
+
+// True once today's flight has left or landed, so the box is about a later one.
+export function todayHasGone(live: Live | "failed" | null) {
+  if (!live || live === "failed") return false
+  const next = nextFlight(live)
+  return (!next || next.date > live.today) && live.flights.some((f) => f.date === live.today && GONE.includes(f.state))
+}
+
 // Rounded to the nearest 5%: the method isn't precise enough for more.
 const rounded = (chance: number) => Math.round(chance * 20) / 20
 
@@ -62,10 +77,7 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
     : "An estimate from this flight's past record."
 
   const board = live && live !== "failed" ? live : null
-  // The next one that hasn't gone. A silent entry from yesterday is left out.
-  const next = board?.flights.find(
-    (f) => ["waiting", "expected", "other"].includes(f.state) && !(f.date < board.today && f.state === "waiting"),
-  )
+  const next = board ? nextFlight(board) : undefined
 
   if (board && next) {
     const scheduled = `${next.date}T${next.scheduled}`
@@ -102,7 +114,7 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
     }
   } else if (board) {
     const today = board.flights.filter((f) => f.date === board.today)
-    if (today.some((f) => ["departed", "arrived", "landed"].includes(f.state))) {
+    if (today.some((f) => GONE.includes(f.state))) {
       note = `Today's flight has already ${departure ? "left" : "landed"}. This is for the next one, from past records.`
     } else if (today.some((f) => f.state === "cancelled")) {
       note = "Today's flight is listed as cancelled. This is for the next one, from past records."
@@ -126,7 +138,7 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
   return (
     <div className={`rise rounded-xl border p-4 ${level.box}`}>
       <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">{title}</p>
-      <p className={`mt-1 text-3xl font-bold ${level.text}`}>{value}</p>
+      <p className={`mt-1 text-4xl font-bold sm:text-5xl ${level.text}`}>{value}</p>
       <p className="mt-1 font-bold">{message}</p>
       <p className="mt-1 text-sm text-muted-foreground">{note}</p>
     </div>
