@@ -41,13 +41,13 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
       <h1 className="text-4xl font-bold">Rankings</h1>
       <div className="flex flex-wrap gap-3">
         {(Object.keys(CHOICES) as Key[]).map((key) => (
-          <div key={key} className="flex flex-wrap gap-1 rounded-xl border border-border bg-black/40 p-1">
+          <div key={key} className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/50 dark:bg-black/40 p-1">
             {CHOICES[key].map(([value, label]) => (
               <Button
                 key={value}
                 variant="ghost"
                 aria-pressed={choice[key] === value}
-                className="h-10 aria-pressed:bg-muted aria-pressed:text-amber"
+                className="h-10 aria-pressed:bg-muted aria-pressed:text-amber-text"
                 onClick={() => setChoice({ ...choice, [key]: value })}
               >
                 {label}
@@ -59,7 +59,7 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
 
       <div aria-live="polite" className="space-y-4">
         {loading && <p className="text-muted-foreground">Ranking the flights...</p>}
-        {!loading && !data && <p className="text-late">Something went wrong. Try again in a minute.</p>}
+        {!loading && !data && <p className="text-late-text">Something went wrong. Try again in a minute.</p>}
         {data && (
           <>
             <p className="text-sm text-muted-foreground">
@@ -99,14 +99,19 @@ const COLUMNS = {
 
 // Strongest colour for rank 1, getting lighter down the table. Neither end is white.
 const SHADES = {
-  red: ["#ff4545", "#ffc4c4"],
-  green: ["#22d86e", "#c2f5d8"],
+  red: ["var(--red-strong)", "var(--red-light)"],
+  green: ["var(--green-strong)", "var(--green-light)"],
 }
 
 function shade(tone: keyof typeof SHADES, rank: number, total: number) {
   const [strong, light] = SHADES[tone]
   const towardsLight = total > 1 ? Math.round((rank / (total - 1)) * 100) : 0
-  return `color-mix(in srgb, ${light} ${towardsLight}%, ${strong})`
+  return {
+    "--shade": `color-mix(in srgb, ${light} ${towardsLight}%, ${strong})`,
+    // Light mode keeps the text strong and fades a soft tint behind it instead.
+    "--ink": strong,
+    "--tint": `color-mix(in srgb, ${strong} ${Math.round(22 - towardsLight * 0.2)}%, transparent)`,
+  } as React.CSSProperties
 }
 
 type TableProps = { tone: keyof typeof SHADES; title: string; rows: Row[]; place: string; sort: string; onPick: (flight: string) => void }
@@ -139,7 +144,7 @@ function Table({ tone, title, rows, place, sort, onPick }: TableProps) {
                   <th scope="row" className="py-1 text-left whitespace-nowrap">
                     <button
                       type="button"
-                      className="min-h-9 cursor-pointer font-bold text-amber underline-offset-4 hover:underline"
+                      className="min-h-9 cursor-pointer font-bold text-amber-text underline-offset-4 hover:underline"
                       onClick={() => onPick(row.flight_no)}
                     >
                       {row.flight_no}
@@ -147,13 +152,15 @@ function Table({ tone, title, rows, place, sort, onPick }: TableProps) {
                   </th>
                   <td className="px-2">{row.place}</td>
                   {columns.map((column, position) => (
-                    <td
-                      key={column.heading}
-                      className="px-2 text-right whitespace-nowrap"
-                      // Only the figure being sorted by (the first one) is coloured.
-                      style={position === 0 ? { color: shade(tone, rank, rows.length) } : undefined}
-                    >
-                      {column.cell(row)}
+                    <td key={column.heading} className="px-2 text-right whitespace-nowrap">
+                      {/* Only the figure being sorted by (the first one) is coloured. */}
+                      {position === 0 ? (
+                        <span className="rank-value" style={shade(tone, rank, rows.length)}>
+                          {column.cell(row)}
+                        </span>
+                      ) : (
+                        column.cell(row)
+                      )}
                     </td>
                   ))}
                   <td className="text-right">{row.counted}</td>

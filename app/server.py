@@ -9,7 +9,7 @@ from pathlib import Path
 from flask import Flask, g, jsonify, request, send_from_directory
 
 from app.airline_codes import load as load_airline_codes, two_letter
-from app.airport_names import label, load as load_airport_names
+from app.airport_names import load as load_airport_names, route
 from app.daily import REFRESH_DAYS
 from app.flight_number import normalise
 from app.incoming import incoming
@@ -87,9 +87,6 @@ def create_app(query=database_query, live_feed=None, warnings=None):
     warnings = warnings or Warnings()
     airline_codes = load_airline_codes()
     airports = load_airport_names()
-
-    def named(codes):
-        return [label(code, airports) for code in codes]
     if live_feed is None and os.environ.get("LIVE_STATUS") == "on":
         live_feed = LiveFeed()
 
@@ -119,7 +116,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
             for near in suggestions(number, {n: r["records"] for n, r in known.items()}):
                 code, rest = split(near)
                 way = "to" if known[near]["direction"] == "departure" else "from"
-                cities = ", ".join(named(known[near]["place"].split(", ")))
+                cities = route(known[near]["place"].split(", "), known[near]["direction"], airports)
                 offers.append({"number": f"{code} {rest}", "place": f"{way} {cities}"})
             return jsonify(error="not_found", suggestions=offers), 404
 
@@ -135,7 +132,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
                 "direction": direction,
                 "cargo": is_cargo,
                 "flight_no": latest["flight_no"],
-                "places": named(latest["places"]),
+                "places": [route(latest["places"], direction, airports)],
                 "scheduled": latest["scheduled_time"].strftime("%H:%M"),
                 "stats": summarise(group),
                 "airline": None,
@@ -155,7 +152,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
                 others = query(AIRLINE_ROWS, prefix=prefix, since=since())
                 found = incoming(others, latest["flight_no"])
                 if found:
-                    found["place"] = named([found["place"]])[0]
+                    found["place"] = route(found.pop("places"), "arrival", airports)
                 result["incoming"] = found
             results.append(result)
         return jsonify(number=number, results=results)
@@ -192,7 +189,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
             return jsonify(error="format"), 400
         rows = query(RANKING_ROWS, direction=direction, cargo=cargo == "true",
                      since=since(), minimum=MIN_RANKED)
-        rows = [{**row, "place": ", ".join(named(row["place"].split(", ")))} for row in rows]
+        rows = [{**row, "place": route(row["place"].split(", "), direction, airports)} for row in rows]
         worst, best = rank(rows, sort)
         return jsonify(ranked=len(rows), minimum=MIN_RANKED, worst=worst, best=best)
 

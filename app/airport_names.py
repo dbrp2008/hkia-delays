@@ -44,6 +44,22 @@ def label(code, table):
     return f"{table[code]} ({code})" if code in table else code
 
 
+def route(codes, direction, table):
+    """Name the far end first: "Miami (MIA) via Anchorage (ANC)".
+
+    codes are in the order flown, so a departure ends at the last one and an
+    arrival starts at the first one.
+    """
+    names = [label(code, table) for code in codes]
+    if len(names) < 2:
+        return "".join(names)
+    if direction == "departure":
+        end, stops = names[-1], names[:-1]
+    else:
+        end, stops = names[0], names[1:]
+    return f"{end} via {', '.join(stops)}"
+
+
 def main():
     used = {code
             for path in RAW.glob("*/*.json")

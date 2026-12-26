@@ -16,7 +16,7 @@ export function Flap({ text }: { text: string }) {
         <span
           key={index}
           aria-hidden="true"
-          className="flap rounded-md bg-black px-2 py-1"
+          className="flap rounded-md bg-black px-2 py-1 text-white"
           style={{ animationDelay: `${index * 90}ms` }}
         >
           {character}

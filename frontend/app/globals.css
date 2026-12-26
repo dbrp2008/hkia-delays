@@ -9,6 +9,8 @@
     --color-ontime: #3ddc84;
     --color-late: #ff6b6b;
     --color-strong: #ff9433;
+    --color-amber-text: var(--amber-text);
+    --color-late-text: var(--late-text);
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
     --color-sidebar-ring: var(--sidebar-ring);
@@ -52,9 +54,18 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
+    color-scheme: light;
+    /* Accent colours used for text need to be darker on a light page. */
+    --amber-text: #8a5700;
+    --late-text: #c22626;
+    /* Rankings: strongest at rank 1, lighter further down. */
+    --red-strong: #c11212;
+    --red-light: #ffd4d4;
+    --green-strong: #08783a;
+    --green-light: #c9f0d9;
+    --background: #f5f6f8;
     --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
+    --card: #ffffff;
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.145 0 0);
@@ -62,14 +73,14 @@
     --primary-foreground: oklch(0.985 0 0);
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
+    --muted: #e6eaf1;
+    --muted-foreground: #4a566b;
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --border: #d3d9e4;
+    --input: #b9c3d4;
+    --ring: #8a5700;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -87,6 +98,13 @@
 }
 
 .dark {
+    color-scheme: dark;
+    --amber-text: #ffc22e;
+    --late-text: #ff6b6b;
+    --red-strong: #ff4545;
+    --red-light: #ffc4c4;
+    --green-strong: #22d86e;
+    --green-light: #c2f5d8;
     --background: #080b10;
     --foreground: oklch(0.985 0 0);
     --card: #111722;
@@ -131,6 +149,17 @@
     @apply font-sans;
     }
 }
+/* Ranking shades: coloured text on the dark page. On the light page pale text is hard
+   to see, so the text stays strong and a soft tint behind it fades instead. */
+.rank-value { color: var(--shade); }
+html:not(.dark) .rank-value {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--tint);
+}
+
 /* Departure-board motion. Switched off for people who ask for less movement. */
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes flip { from { transform: rotateX(90deg); } }

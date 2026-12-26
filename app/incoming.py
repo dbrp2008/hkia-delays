@@ -57,7 +57,7 @@ def incoming(rows, flight_no):
     latest_arrival, latest_departure = matched[-1]
     result = {
         "flight_no": name,
-        "place": latest_arrival["places"][-1],
+        "places": latest_arrival["places"],
         "scheduled": latest_arrival["scheduled_time"].strftime("%H:%M"),
         "ground_minutes": round((scheduled(latest_departure) - scheduled(latest_arrival)).total_seconds() / 60),
         "after_late": {"late": 0, "total": 0},      # incoming was 30+ late

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 
 import { FlightCard, type Flight } from "@/components/flight-card"
 import { Rankings } from "@/components/rankings"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { Flap, Stat } from "@/components/stat"
 import { WarningBanner } from "@/components/warning-banner"
 import { Button } from "@/components/ui/button"
@@ -70,12 +71,13 @@ export default function Page() {
               key={name}
               variant="ghost"
               aria-current={view === name ? "page" : undefined}
-              className="h-10 capitalize aria-[current=page]:bg-muted aria-[current=page]:text-amber"
+              className="h-10 capitalize aria-[current=page]:bg-muted aria-[current=page]:text-amber-text"
               onClick={() => setView(name)}
             >
               {name}
             </Button>
           ))}
+          <ThemeToggle />
         </nav>
       </div>
 
@@ -89,7 +91,7 @@ export default function Page() {
       <h1 className="mt-10 text-4xl leading-tight font-bold sm:text-6xl">
         Is your Hong Kong flight
         <br />
-        <span className="text-amber">usually late?</span>
+        <span className="text-amber-text">usually late?</span>
       </h1>
       <p className="mt-2 text-muted-foreground">Departures and arrivals at HKG, based on the last 3 months.</p>
 
@@ -114,7 +116,7 @@ export default function Page() {
 
       <div aria-live="polite" className="mt-6 space-y-4">
         {search.state === "loading" && <p className="text-muted-foreground">Checking the board...</p>}
-        {search.state === "error" && <p className="text-late">Something went wrong. Try again in a minute.</p>}
+        {search.state === "error" && <p className="text-late-text">Something went wrong. Try again in a minute.</p>}
         {search.state === "format" && (
           <p>&quot;{search.typed}&quot; isn&apos;t a flight number. Type an airline code and numbers, such as EK 383.</p>
         )}
@@ -136,7 +138,7 @@ export default function Page() {
                         lookUp(offer.number)
                       }}
                     >
-                      <span className="font-mono font-bold text-amber">{offer.number}</span>
+                      <span className="font-mono font-bold text-amber-text">{offer.number}</span>
                       {offer.place}
                     </Button>
                   ))}
@@ -158,7 +160,7 @@ export default function Page() {
               Passenger departures on {summary.date}
             </h2>
             {summary.pending > 0 && (
-              <p className="mb-3 text-sm text-amber">
+              <p className="mb-3 text-sm text-amber-text">
                 Still updating: {summary.pending} flights have no final time yet, so late ones may be missing.
               </p>
             )}

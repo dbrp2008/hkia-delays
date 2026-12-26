@@ -25,7 +25,7 @@ export function IncomingFlight({ incoming, departs, onPick }: Props) {
       <p>
         Likely incoming flight: <button
           type="button"
-          className="cursor-pointer font-mono font-bold text-amber underline underline-offset-4"
+          className="cursor-pointer font-mono font-bold text-amber-text underline underline-offset-4"
           onClick={() => onPick(incoming.flight_no)}
         >
           {incoming.flight_no}

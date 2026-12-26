@@ -56,7 +56,7 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
           <Badge variant="outline">{flight.cargo ? "Cargo" : "Passenger"}</Badge>
         </div>
         <div>
-          <p className="font-mono text-4xl font-bold text-amber">{flight.flight_no}</p>
+          <p className="font-mono text-4xl font-bold text-amber-text">{flight.flight_no}</p>
           <p className="text-muted-foreground">
             {departure ? "To" : "From"} {flight.places.join(", ")}. Latest scheduled time {flight.scheduled}.
           </p>
@@ -81,7 +81,7 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
           <>
             <p className="text-2xl font-bold">
               {verb} 30+ minutes late on{" "}
-              <span className="text-amber">
+              <span className="text-amber-text">
                 {stats.late30} of its last {stats.counted}
               </span>{" "}
               flights.

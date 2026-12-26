@@ -45,8 +45,8 @@ export function sentence(entry: Entry) {
 }
 
 export function colour(entry: Entry) {
-  if (entry.state === "cancelled" || (entry.minutes ?? 0) >= 30) return "text-late"
-  if ((entry.minutes ?? 0) >= 15) return "text-amber"
+  if (entry.state === "cancelled" || (entry.minutes ?? 0) >= 30) return "text-late-text"
+  if ((entry.minutes ?? 0) >= 15) return "text-amber-text"
   return ""
 }
 
@@ -66,7 +66,7 @@ export function LiveStatus({ number, direction, cargo }: { number: string; direc
   if (live === null) return null
 
   return (
-    <div className="rise rounded-xl border border-border bg-black/40 p-4">
+    <div className="rise rounded-xl border border-border bg-muted/50 dark:bg-black/40 p-4">
       <p className="flex items-center gap-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">
         <span className="size-2 animate-pulse rounded-full bg-late motion-reduce:animate-none" />
         Today

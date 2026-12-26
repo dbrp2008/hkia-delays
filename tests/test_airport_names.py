@@ -1,6 +1,6 @@
 import unittest
 
-from app.airport_names import city, label, load
+from app.airport_names import city, label, load, route
 
 
 class AirportNamesTest(unittest.TestCase):
@@ -13,6 +13,11 @@ class AirportNamesTest(unittest.TestCase):
     def test_label(self):
         self.assertEqual(label("TPE", {"TPE": "Taipei"}), "Taipei (TPE)")
         self.assertEqual(label("QDE", {}), "QDE")
+
+    def test_route_names_the_far_end_first(self):
+        self.assertEqual(route(["ANC", "MIA"], "departure", {}), "MIA via ANC")
+        self.assertEqual(route(["DXB", "BKK"], "arrival", {}), "DXB via BKK")
+        self.assertEqual(route(["TPE"], "departure", {}), "TPE")
 
     def test_saved_table_has_busy_routes(self):
         table = load()
