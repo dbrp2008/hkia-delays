@@ -23,7 +23,8 @@ class FlightEndpointTest(unittest.TestCase):
             if "number_normalised = :number" in sql:
                 return rows
             if "n.number_normalised LIKE" in sql:
-                return [{"number": n, "records": 5, "place": "LAX", "direction": "departure"} for n in known]
+                return [{"number": n, "records": 5, "place": "LAX", "direction": "departure",
+                         "last_flown": date(2026, 12, 1)} for n in known]
             if "flight_no LIKE :prefix" in sql:
                 return list(airline)
             if "airline_late30" in sql:       # all flights of this kind, for the chance

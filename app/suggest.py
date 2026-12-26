@@ -1,4 +1,5 @@
 """What did someone mean when their flight number isn't on record?"""
+from datetime import date
 from difflib import get_close_matches
 
 from app.flight_number import PATTERN
@@ -12,25 +13,34 @@ def split(number):
     return match.groups() if match else None
 
 
-def suggestions(typed, records):
+def one_off(a, b):
+    """True if the two differ in exactly one place."""
+    return len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 1
+
+
+def suggestions(typed, records, last_flown=None):
     """Pick likely flight numbers, best first.
 
     typed: a normalised number that was not found, such as "YA821"
     records: {known number: how many flights it has}
+    last_flown: {known number: date of its latest flight}
 
     Two kinds of typo are caught:
-    1. the right airline with a slightly wrong number
+    1. the right airline with one wrong digit, the most recently flown first;
+       failing that, the nearest number (a digit missing, extra or swapped)
     2. exactly the right number with one wrong letter in the airline code
     """
     code, digits = split(typed)
     same_airline = [n for n in records if (split(n) or ("",))[0] == code]
-    picked = get_close_matches(typed, same_airline, n=1, cutoff=0.75)
+    picked = [n for n in same_airline if one_off(n, typed)]
+    last_flown = last_flown or {}
+    picked.sort(key=lambda n: (last_flown.get(n, date.min), records[n], n), reverse=True)
+    picked = picked or get_close_matches(typed, same_airline, n=1, cutoff=0.75)
 
     one_letter_off = []
     for number in records:
         parts = split(number)
-        if (parts and parts[1] == digits and len(parts[0]) == len(code)
-                and sum(a != b for a, b in zip(parts[0], code)) == 1):
+        if parts and parts[1] == digits and one_off(parts[0], code):
             one_letter_off.append(number)
     one_letter_off.sort(key=lambda n: (-records[n], n))     # busiest first
 

@@ -52,7 +52,7 @@ RANKING_ROWS = """
 
 # Flights a mistyped number might have meant: the same airline, or the same digits.
 NEARBY_NUMBERS = """
-    SELECT n.number_normalised AS number, count(*) AS records,
+    SELECT n.number_normalised AS number, count(*) AS records, max(f.service_date) AS last_flown,
            (array_agg(array_to_string(f.places, ', ') ORDER BY f.direction = 'departure' DESC, f.service_date DESC))[1] AS place,
            (array_agg(f.direction ORDER BY f.direction = 'departure' DESC, f.service_date DESC))[1] AS direction
     FROM flight_numbers n JOIN flights f ON f.id = n.flight_id
@@ -138,7 +138,8 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             known = {r["number"]: r for r in query(
                 NEARBY_NUMBERS, start=airline + "%", end="%" + digits, since=since())}
             offers = []
-            for near in suggestions(number, {n: r["records"] for n, r in known.items()}):
+            for near in suggestions(number, {n: r["records"] for n, r in known.items()},
+                                    {n: r["last_flown"] for n, r in known.items()}):
                 code, rest = split(near)
                 way = "to" if known[near]["direction"] == "departure" else "from"
                 cities = route(known[near]["place"].split(", "), known[near]["direction"], airports)

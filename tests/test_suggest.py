@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from app.suggest import suggestions
 
@@ -13,6 +14,14 @@ class SuggestionsTest(unittest.TestCase):
 
     def test_wrong_number_in_the_right_airline(self):
         self.assertEqual(suggestions("EK384", RECORDS), ["EK383"])
+
+    def test_equally_close_numbers_come_newest_first(self):
+        records = {"HB836": 11, "HB236": 7, "HB353": 80}     # 353 has shuffled digits
+        last = {"HB836": date(2026, 10, 22), "HB236": date(2026, 12, 26), "HB353": date(2026, 12, 26)}
+        self.assertEqual(suggestions("HB536", records, last), ["HB236", "HB836"])
+
+    def test_missing_digit_still_suggests_one(self):
+        self.assertEqual(suggestions("UA182", {"UA1821": 80}), ["UA1821"])
 
     def test_two_wrong_letters_suggests_nothing(self):
         self.assertEqual(suggestions("QQ821", RECORDS), [])
