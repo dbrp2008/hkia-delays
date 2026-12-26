@@ -1,4 +1,4 @@
-// Where the plane is now. Shows nothing unless the flight should be in the air.
+// Where a plane on its way to Hong Kong is now. Shows nothing unless it should be in the air.
 import { Plane } from "lucide-react"
 import { useEffect, useState } from "react"
 import { duration } from "@/lib/duration"
@@ -20,11 +20,13 @@ export type Track =
 const OLD = 90 // seconds: after this, say how long ago it was seen
 const EVERY = 30_000
 
-export function useTrack(number: string, direction: string, cargo: boolean) {
+// No number means don't ask.
+export function useTrack(number: string | undefined, direction: string, cargo: boolean) {
   const [reply, setReply] = useState<{ query: string; track: Track } | null>(null)
-  const query = new URLSearchParams({ number, direction, cargo: String(cargo) }).toString()
+  const query = number ? new URLSearchParams({ number, direction, cargo: String(cargo) }).toString() : ""
 
   useEffect(() => {
+    if (!query) return
     let timer: ReturnType<typeof setTimeout>
     let stopped = false
 
@@ -65,9 +67,24 @@ function Source({ name }: { name: "adsb.lol" | "adsb.fi" }) {
   )
 }
 
-// due: its arrival time has passed, so an unseen plane has probably landed.
-export function PlaneBar({ track, due }: { track: Track | null; due: boolean }) {
+type Props = {
+  track: Track | null
+  due: boolean // its arrival time has passed, so an unseen plane has probably landed
+  title?: string
+  note?: string
+}
+
+export function PlaneBar({ track, due, title = "Where the plane is", note }: Props) {
   if (!track?.flying || (due && !track.position)) return null
+
+  // A departure only appears here if it is seen flying but not marked as gone.
+  if (!track.departed) {
+    return (
+      <p className="rise rounded-xl border border-border p-4 font-bold">
+        Receivers show this flight in the air, although the airport hasn&apos;t marked it as departed.
+      </p>
+    )
+  }
 
   const { position, from, to } = track
   const old = position !== null && position.age_seconds > OLD
@@ -75,7 +92,8 @@ export function PlaneBar({ track, due }: { track: Track | null; due: boolean }) 
 
   return (
     <div className="rise space-y-3 rounded-xl border border-border p-4">
-      <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">Where the plane is</p>
+      <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">{title}</p>
+      {note && <p className="text-sm">{note}</p>}
 
       <div className="flex items-center gap-4 font-mono font-bold">
         <span>{from}</span>
@@ -103,7 +121,6 @@ export function PlaneBar({ track, due }: { track: Track | null; due: boolean }) 
             {!position.on_ground && position.altitude_ft !== null && ` · ${position.altitude_ft.toLocaleString("en-GB")} ft`}
             {!position.on_ground && position.speed_kmh !== null && ` · ${position.speed_kmh} km/h`}
           </p>
-          {!track.departed && <p>The airport hasn&apos;t marked it as departed, but it appears to be in the air.</p>}
           <p className="text-sm text-muted-foreground">
             {old && `Last seen ${duration(Math.round(position.age_seconds / 60))} ago. It may be out of range. `}
             Position from <Source name={position.source} />, a network of volunteers&apos; receivers.

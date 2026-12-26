@@ -26,9 +26,8 @@ def plane(lat, lon, **more):
 
 class AirborneTest(unittest.TestCase):
     def test_departure(self):
-        self.assertTrue(airborne(entry("departed", 10), "departure", 800, now("2026-12-27T12:30"))[0])
-        self.assertIsNone(airborne(entry("departed", 10), "departure", 800, now("2026-12-27T12:05")))
-        self.assertIsNone(airborne(entry("departed", 10), "departure", 800, now("2026-12-27T18:00")))
+        # Once it has left Hong Kong it is no longer followed.
+        self.assertIsNone(airborne(entry("departed", 10), "departure", 800, now("2026-12-27T12:30")))
         self.assertFalse(airborne(entry("other"), "departure", 800, now("2026-12-27T12:45"))[0])
 
     def test_arrival(self):

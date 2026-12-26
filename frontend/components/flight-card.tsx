@@ -51,6 +51,11 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
   const airborne =
     track?.flying === true && !(track.position?.on_ground && track.position.progress < 0.5)
   const position = track?.flying ? track.position : null
+  // For a departure, the plane worth following is the one coming in to fly it.
+  const incomingTrack = useTrack(flight.incoming?.flight_no, "arrival", false)
+  const incomingPosition = incomingTrack?.flying ? incomingTrack.position : null
+  // Once today's departure has gone, only a plane that comes in the night before still matters.
+  const showIncoming = flight.incoming && (!todayHasGone(live) || flight.incoming.scheduled > flight.scheduled)
   // Only known for flights on today's board.
   const callsign = live && live !== "failed" ? live.flights.find((f) => f.callsign)?.callsign : undefined
   const verb = departure ? "Left" : "Arrived"
@@ -79,6 +84,14 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
     <div key="status" className="space-y-4 empty:hidden">
       <LiveStatus live={live} covered={coveredEntry(live, flight.direction, airborne, position)} />
       <PlaneBar track={track} due={arrivalNow(live, flight.direction, position) === "due"} />
+      {showIncoming && (
+        <PlaneBar
+          track={incomingTrack}
+          due={arrivalNow(inbound, "arrival", incomingPosition) === "due"}
+          title="Where your plane is"
+          note={`This is ${flight.incoming!.flight_no}, the likely incoming flight.`}
+        />
+      )}
     </div>
   )
 

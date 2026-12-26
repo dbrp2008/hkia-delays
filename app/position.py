@@ -52,10 +52,11 @@ def distance_km(a, b):
 
 
 def airborne(entry, direction, km, now):
-    """Should this flight be in the air? Returns (departed, since when) or None.
+    """Should this flight be shown as flying? Returns (departed, since when) or None.
 
-    departed is False for a departure the airport hasn't marked as gone, which
-    is only shown if the plane is actually seen flying.
+    Departures are only followed until the airport marks them as gone: where they
+    go next isn't what this site is about. departed is False for one it hasn't
+    marked, which is only shown if the plane is actually seen flying.
     """
     scheduled = datetime.fromisoformat(f"{entry['date']}T{entry['scheduled']}").replace(tzinfo=now.tzinfo)
     flight = timedelta(hours=km / 750 + 0.5)        # a rough flying time
@@ -65,9 +66,6 @@ def airborne(entry, direction, km, now):
         since = changed - flight - hour / 2
         if entry["state"] in ("expected", "waiting", "other") and since <= now <= changed + hour:
             return True, since
-    elif entry["state"] == "departed":
-        if changed <= now <= changed + flight + hour:
-            return True, changed
     elif entry["state"] in ("waiting", "other") and hour / 2 <= now - scheduled <= flight:
         return False, scheduled
     return None
