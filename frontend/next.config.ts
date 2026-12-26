@@ -1,5 +1,6 @@
 import type { NextConfig } from "next"
 
-const nextConfig: NextConfig = {}
+// "export" builds plain files into out/, which Flask serves.
+const nextConfig: NextConfig = { output: "export" }
 
 export default nextConfig

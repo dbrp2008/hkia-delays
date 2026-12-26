@@ -1,19 +1,146 @@
+"use client"
+
+import { useEffect, useState } from "react"
+
+import { FlightCard, type Flight } from "@/components/flight-card"
+import { Flap, Stat } from "@/components/stat"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+
+type Summary = { date: string; counted: number; late15: number; late30: number; cancelled: number }
+
+type Search =
+  | { state: "idle" }
+  | { state: "loading" }
+  | { state: "found"; flights: Flight[] }
+  | { state: "not_found"; typed: string; suggestion: string | null }
+  | { state: "format"; typed: string }
+  | { state: "error" }
+
+const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-")
 
 export default function Page() {
+  const [text, setText] = useState("")
+  const [search, setSearch] = useState<Search>({ state: "idle" })
+  const [summary, setSummary] = useState<Summary | null>(null)
+
+  useEffect(() => {
+    fetch("/api/summary")
+      .then((reply) => (reply.ok ? reply.json() : null))
+      .then(setSummary)
+      .catch(() => setSummary(null)) // the search still works without it
+  }, [])
+
+  async function lookUp(typed: string) {
+    if (!typed.trim()) return
+    setSearch({ state: "loading" })
+    try {
+      const reply = await fetch(`/api/flight?number=${encodeURIComponent(typed)}`)
+      const data = await reply.json()
+      if (reply.ok) setSearch({ state: "found", flights: data.results })
+      else if (reply.status === 404) setSearch({ state: "not_found", typed, suggestion: data.suggestion })
+      else if (reply.status === 400) setSearch({ state: "format", typed })
+      else setSearch({ state: "error" })
+    } catch {
+      setSearch({ state: "error" })
+    }
+  }
+
   return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
-        </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
-        </div>
+    <main className="mx-auto max-w-3xl px-5 py-8">
+      <div className="font-mono text-sm font-bold tracking-[0.2em]">
+        <span className="mr-2 rounded bg-amber px-2 py-1 text-black">HKG</span>DELAY BOARD
       </div>
-    </div>
+
+      <h1 className="mt-10 text-4xl leading-tight font-bold sm:text-6xl">
+        Is your Hong Kong flight
+        <br />
+        <span className="text-amber">usually late?</span>
+      </h1>
+      <p className="mt-2 text-muted-foreground">Departures and arrivals at HKG, based on the last 3 months.</p>
+
+      <form
+        className="mt-6 flex flex-wrap gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          lookUp(text)
+        }}
+      >
+        <Input
+          aria-label="Flight number"
+          placeholder="EK 383"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="h-14 min-w-0 flex-1 basis-64 font-mono text-xl font-bold uppercase md:text-xl"
+        />
+        <Button type="submit" className="h-14 bg-amber px-8 text-base font-bold text-black hover:bg-amber/90">
+          Check flight
+        </Button>
+      </form>
+
+      <div aria-live="polite" className="mt-6 space-y-4">
+        {search.state === "loading" && <p className="text-muted-foreground">Checking the board...</p>}
+        {search.state === "error" && <p className="text-late">Something went wrong. Try again in a minute.</p>}
+        {search.state === "format" && (
+          <p>&quot;{search.typed}&quot; isn&apos;t a flight number. Type an airline code and numbers, such as EK 383.</p>
+        )}
+        {search.state === "not_found" && (
+          <Card className="rise">
+            <CardContent className="space-y-3">
+              <p className="text-xl font-bold">No record of {search.typed.toUpperCase()}</p>
+              <p>We haven&apos;t seen it at HKG in the last 3 months. Check the number on your booking.</p>
+              {search.suggestion && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setText(search.suggestion!)
+                    lookUp(search.suggestion!)
+                  }}
+                >
+                  Did you mean {search.suggestion}?
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        )}
+        {search.state === "found" &&
+          search.flights.map((flight) => (
+            <FlightCard key={`${flight.direction}-${flight.cargo}-${flight.flight_no}`} flight={flight} />
+          ))}
+      </div>
+
+      {summary && (
+        <Card className="mt-8">
+          <CardContent>
+            <h2 className="mb-4 text-xs tracking-[0.2em] text-muted-foreground uppercase">
+              Passenger departures on {summary.date}
+            </h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="flights counted">
+                <Flap text={String(summary.counted)} />
+              </Stat>
+              <Stat label="15+ minutes late">
+                <Flap text={percent(summary.late15, summary.counted)} />
+              </Stat>
+              <Stat label="30+ minutes late">
+                <Flap text={percent(summary.late30, summary.counted)} />
+              </Stat>
+              <Stat label="cancelled">
+                <Flap text={String(summary.cancelled)} />
+              </Stat>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <footer className="mt-10 text-xs text-muted-foreground">
+        Flight data: Airport Authority Hong Kong via{" "}
+        <a className="underline" href="https://data.gov.hk/en-data/dataset/aahk-team1-flight-info">
+          DATA.GOV.HK
+        </a>
+        . Not affiliated with the Airport Authority. Past delays don&apos;t guarantee future ones.
+      </footer>
+    </main>
   )
 }

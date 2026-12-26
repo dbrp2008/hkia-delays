@@ -1,0 +1,147 @@
+// Everything shown for one flight in one direction.
+import { Stat } from "@/components/stat"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
+
+type Recent = { date: string; minutes: number }
+
+export type Flight = {
+  direction: "departure" | "arrival"
+  cargo: boolean
+  flight_no: string
+  places: string[]
+  scheduled: string
+  stats: {
+    counted: number
+    cancelled: number
+    late15: number
+    late30: number
+    median: number | null
+    recent: Recent[]
+  }
+  airline: { code: string; counted: number; late30: number } | null
+}
+
+const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-")
+
+const colour = (minutes: number) => (minutes >= 30 ? "bg-late" : minutes >= 15 ? "bg-amber" : "bg-ontime")
+
+function typical(minutes: number | null) {
+  if (minutes === null) return "-"
+  if (minutes < 0) return `${-minutes} min early`
+  return `${minutes} min late`
+}
+
+export function FlightCard({ flight }: { flight: Flight }) {
+  const { stats, airline } = flight
+  const departure = flight.direction === "departure"
+  const verb = departure ? "Left" : "Arrived"
+  // One scale for the whole chart: late bars go up from zero, early bars go down.
+  // The top is at least 30 minutes, so tiny delays don't look dramatic.
+  const highest = Math.max(30, ...stats.recent.map((r) => r.minutes))
+  const earliest = Math.max(0, ...stats.recent.map((r) => -r.minutes))
+  const pixelsPerMinute = 110 / (highest + earliest)
+  const above = highest * pixelsPerMinute + 20 // 20px leaves room for the number
+  const below = earliest ? earliest * pixelsPerMinute + 20 : 0
+
+  return (
+    <Card className="rise">
+      <CardContent className="space-y-4">
+        <div className="flex gap-2">
+          <Badge variant="outline">{departure ? "Departure" : "Arrival"}</Badge>
+          <Badge variant="outline">{flight.cargo ? "Cargo" : "Passenger"}</Badge>
+        </div>
+        <div>
+          <p className="font-mono text-4xl font-bold text-amber">{flight.flight_no}</p>
+          <p className="text-muted-foreground">
+            {departure ? "To" : "From"} {flight.places.join(", ")}. Latest scheduled time {flight.scheduled}.
+          </p>
+        </div>
+
+        {airline ? (
+          <div className="space-y-2">
+            <p className="text-2xl font-bold">
+              Only {stats.counted} records, too few to judge this flight.
+            </p>
+            <p>
+              For comparison, all {airline.code} {flight.cargo ? "cargo" : "passenger"} {flight.direction}s were 30+
+              minutes late on {airline.late30} of {airline.counted} flights (
+              {percent(airline.late30, airline.counted)}).
+            </p>
+            <p className="text-sm text-muted-foreground">This is the airline&apos;s figure, not this flight&apos;s.</p>
+          </div>
+        ) : (
+          <>
+            <p className="text-2xl font-bold">
+              {verb} 30+ minutes late on{" "}
+              <span className="text-amber">
+                {stats.late30} of its last {stats.counted}
+              </span>{" "}
+              flights.
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label={`15+ min late (${stats.late15} of ${stats.counted})`}>
+                {percent(stats.late15, stats.counted)}
+              </Stat>
+              <Stat label={`30+ min late (${stats.late30} of ${stats.counted})`}>
+                {percent(stats.late30, stats.counted)}
+              </Stat>
+              <Stat label="typical (median)">
+                <span className="text-xl">{typical(stats.median)}</span>
+              </Stat>
+              <Stat label="cancelled, not counted above">{stats.cancelled}</Stat>
+            </div>
+          </>
+        )}
+
+        {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
+
+        {stats.recent.length > 0 && (
+          <div>
+            <p className="mb-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">
+              Minutes late, last {stats.recent.length} {flight.direction}s
+            </p>
+            <ol className="flex gap-1">
+              {stats.recent.map((r, index) => {
+                const early = r.minutes < 0
+                const bar = (
+                  <span
+                    className={`${early ? "grow-down rounded-b" : "grow-up rounded-t"} ${colour(r.minutes)}`}
+                    style={{
+                      height: Math.max(3, Math.abs(r.minutes) * pixelsPerMinute),
+                      animationDelay: `${index * 50}ms`,
+                    }}
+                  />
+                )
+                return (
+                  <li
+                    key={index}
+                    className="flex min-w-0 flex-1 flex-col text-center font-mono text-xs"
+                    aria-label={`${r.date}: ${early ? `${-r.minutes} minutes early` : `${r.minutes} minutes late`}`}
+                  >
+                    <div className="flex flex-col justify-end border-b border-muted-foreground" style={{ height: above }}>
+                      {!early && <span className="mb-1">{r.minutes}</span>}
+                      {!early && bar}
+                    </div>
+                    <div className="flex flex-col" style={{ height: below }}>
+                      {early && bar}
+                      {early && <span className="mt-1">{r.minutes}</span>}
+                    </div>
+                    <span className="mt-1 border-t border-border pt-1 text-muted-foreground">
+                      {Number(r.date.slice(8))}
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Above the line is late, below it is early. The bottom row is the day of the month. Green: under 15 min. Amber: 15
+              to 29. Red: 30 or more.
+              {departure && ' "Departure time" may mean leaving the gate or taking off.'}
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

@@ -1,0 +1,121 @@
+"""The web server: two JSON endpoints, plus the built web page.
+
+Run from the project folder:  python -m app.server
+"""
+import os
+from datetime import datetime, timedelta
+from difflib import get_close_matches
+from pathlib import Path
+
+from flask import Flask, g, jsonify, request, send_from_directory
+
+from app.flight_number import PATTERN, normalise
+from app.load import connect
+from app.stats import FEW, summarise
+from collect import DAYS_BACK, HKT
+
+SITE = Path(__file__).resolve().parent.parent / "frontend" / "out"
+
+FLIGHT_ROWS = """
+    SELECT f.id, f.direction, f.is_cargo, f.service_date, f.scheduled_time,
+           f.flight_no, f.airline, f.places, f.delay_minutes, f.cancelled
+    FROM flights f JOIN flight_numbers n ON n.flight_id = f.id
+    WHERE n.number_normalised = :number AND f.service_date >= :since
+    ORDER BY f.service_date, f.scheduled_time
+"""
+
+
+def database_query(sql, **params):
+    """Run one query and return dicts. One connection is shared per web request."""
+    if "db" not in g:
+        g.db = connect(os.environ["DATABASE_URL"].strip())
+    rows = g.db.run(sql, **params)
+    names = [column["name"] for column in g.db.columns]
+    return [dict(zip(names, row)) for row in rows]
+
+
+def create_app(query=database_query):
+    """query is passed in so the tests can use made-up rows instead of Neon."""
+    app = Flask(__name__, static_folder=None)
+
+    @app.teardown_appcontext
+    def close_database(_error):
+        connection = g.pop("db", None)
+        if connection is not None:
+            connection.close()
+
+    def since():
+        # The page says "last 3 months", so older rows are not counted.
+        return datetime.now(HKT).date() - timedelta(days=DAYS_BACK)
+
+    @app.get("/api/flight")
+    def flight():
+        number = normalise(request.args.get("number", "")[:20])
+        if not number:
+            return jsonify(error="format"), 400
+
+        rows = query(FLIGHT_ROWS, number=number, since=since())
+        if not rows:
+            airline = PATTERN.fullmatch(number).group(1)
+            known = [r["number"] for r in query(
+                "SELECT DISTINCT number_normalised AS number FROM flight_numbers "
+                "WHERE number_normalised LIKE :start", start=airline + "%")]
+            close = get_close_matches(number, known, n=1, cutoff=0.75)
+            return jsonify(error="not_found", suggestion=close[0] if close else None), 404
+
+        # Departures, arrivals, passenger and cargo are never mixed together.
+        groups = {}
+        for row in rows:
+            groups.setdefault((row["direction"], row["is_cargo"]), []).append(row)
+
+        results = []
+        for (direction, is_cargo), group in sorted(groups.items(), key=lambda g_: -len(g_[1])):
+            latest = group[-1]
+            result = {
+                "direction": direction,
+                "cargo": is_cargo,
+                "flight_no": latest["flight_no"],
+                "places": latest["places"],
+                "scheduled": latest["scheduled_time"].strftime("%H:%M"),
+                "stats": summarise(group),
+                "airline": None,
+            }
+            if result["stats"]["counted"] < FEW:
+                total = query(
+                    "SELECT count(delay_minutes) AS counted, "
+                    "count(*) FILTER (WHERE delay_minutes >= 30) AS late30 "
+                    "FROM flights WHERE airline = :airline AND direction = :direction "
+                    "AND is_cargo = :cargo AND service_date >= :since",
+                    airline=latest["airline"], direction=direction,
+                    cargo=is_cargo, since=since())[0]
+                result["airline"] = {"code": latest["airline"], **total}
+            results.append(result)
+        return jsonify(number=number, results=results)
+
+    @app.get("/api/summary")
+    def summary():
+        rows = query(
+            "SELECT service_date, scheduled_time, delay_minutes, cancelled FROM flights "
+            "WHERE direction = 'departure' AND NOT is_cargo AND service_date = "
+            "(SELECT max(service_date) FROM flights "
+            " WHERE direction = 'departure' AND NOT is_cargo)")
+        if not rows:
+            return jsonify(error="empty"), 404
+        figures = summarise(rows)
+        del figures["recent"]
+        return jsonify(date=rows[0]["service_date"].isoformat(), **figures)
+
+    @app.get("/")
+    @app.get("/<path:path>")
+    def site(path="index.html"):
+        return send_from_directory(SITE, path)
+
+    return app
+
+
+if __name__ == "__main__":
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    # 127.0.0.1 means only this computer can reach it.
+    create_app().run(host="127.0.0.1", port=5000)

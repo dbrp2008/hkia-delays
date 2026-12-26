@@ -8,6 +8,7 @@ data/
 README_FOR_AI.md
 AGENTS.md
 CLAUDE.md
+.claude/
 
 # Python
 __pycache__/
