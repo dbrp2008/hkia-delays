@@ -13,6 +13,7 @@ from app.flight_number import PATTERN, normalise
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
 from app.stats import FEW, summarise
+from app.warnings_hko import Warnings
 from collect import DAYS_BACK, HKT
 
 SITE = Path(__file__).resolve().parent.parent / "frontend" / "out"
@@ -35,13 +36,14 @@ def database_query(sql, **params):
     return [dict(zip(names, row)) for row in rows]
 
 
-def create_app(query=database_query, live_feed=None):
+def create_app(query=database_query, live_feed=None, warnings=None):
     """The arguments let the tests use made-up data instead of Neon and the airport.
 
     Live status is off unless LIVE_STATUS=on, because the airport has not yet
     said whether today's data may be shown.
     """
     app = Flask(__name__, static_folder=None)
+    warnings = warnings or Warnings()
     if live_feed is None and os.environ.get("LIVE_STATUS") == "on":
         live_feed = LiveFeed()
 
@@ -113,6 +115,13 @@ def create_app(query=database_query, live_feed=None):
         except OSError:
             return jsonify(error="unavailable"), 502
         return jsonify(today=today, checked=checked, flights=find(data, number))
+
+    @app.get("/api/warnings")
+    def weather_warnings():
+        current = warnings.current()
+        if current is None:
+            return jsonify(error="unavailable"), 502
+        return jsonify(warnings=current)
 
     @app.get("/api/summary")
     def summary():

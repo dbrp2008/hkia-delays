@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 
 import { FlightCard, type Flight } from "@/components/flight-card"
 import { Flap, Stat } from "@/components/stat"
+import { WarningBanner } from "@/components/warning-banner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -52,6 +53,9 @@ export default function Page() {
       <div className="font-mono text-sm font-bold tracking-[0.2em]">
         <span className="mr-2 rounded bg-amber px-2 py-1 text-black">HKG</span>DELAY BOARD
       </div>
+
+      <WarningBanner />
+
 
       <h1 className="mt-10 text-4xl leading-tight font-bold sm:text-6xl">
         Is your Hong Kong flight
