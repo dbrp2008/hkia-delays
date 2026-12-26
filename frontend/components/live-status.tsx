@@ -57,8 +57,8 @@ export function sentence(entry: Entry) {
 
 export function colour(entry: Entry) {
   if (entry.state === "cancelled" || (entry.minutes ?? 0) >= 30) return "text-late-text"
-  if ((entry.minutes ?? 0) >= 15) return "text-amber-text"
-  return ""
+  if (entry.minutes === null) return "" // nothing to judge yet, so not green
+  return entry.minutes >= 15 ? "text-amber-text" : "text-(--green-strong)"
 }
 
 // null while loading or if live status is switched off. No number means don't ask.
