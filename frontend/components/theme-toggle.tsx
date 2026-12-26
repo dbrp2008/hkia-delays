@@ -3,7 +3,13 @@
 import { Button } from "@/components/ui/button"
 
 function toggle() {
-  const dark = document.documentElement.classList.toggle("dark")
+  const root = document.documentElement
+  // Buttons normally fade between colours. During a theme switch that looks like
+  // flicker, because everything else changes at once, so fading is paused.
+  root.classList.add("theme-switching")
+  const dark = root.classList.toggle("dark")
+  void root.offsetHeight // apply the new colours now, while fading is off
+  root.classList.remove("theme-switching")
   try {
     localStorage.setItem("theme", dark ? "dark" : "light")
   } catch {

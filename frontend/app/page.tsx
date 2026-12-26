@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { FlightCard, type Flight } from "@/components/flight-card"
 import { Rankings } from "@/components/rankings"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { ThroughHeading, type Through } from "@/components/through-heading"
 import { Flap, Stat } from "@/components/stat"
 import { WarningBanner } from "@/components/warning-banner"
 import { Button } from "@/components/ui/button"
@@ -16,7 +17,7 @@ type Summary = { date: string; counted: number; late15: number; late30: number; 
 type Search =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "found"; flights: Flight[] }
+  | { state: "found"; flights: Flight[]; through: Through[] }
   | { state: "not_found"; typed: string; suggestions: { number: string; place: string }[] }
   | { state: "format"; typed: string }
   | { state: "error" }
@@ -42,7 +43,7 @@ export default function Page() {
     try {
       const reply = await fetch(`/api/flight?number=${encodeURIComponent(typed)}`)
       const data = await reply.json()
-      if (reply.ok) setSearch({ state: "found", flights: data.results })
+      if (reply.ok) setSearch({ state: "found", flights: data.results, through: data.through })
       else if (reply.status === 404) setSearch({ state: "not_found", typed, suggestions: data.suggestions })
       else if (reply.status === 400) setSearch({ state: "format", typed })
       else setSearch({ state: "error" })
@@ -147,6 +148,8 @@ export default function Page() {
             </CardContent>
           </Card>
         )}
+        {search.state === "found" &&
+          search.through.map((through) => <ThroughHeading key={String(through.cargo)} through={through} />)}
         {search.state === "found" &&
           search.flights.map((flight) => (
             <FlightCard key={`${flight.direction}-${flight.cargo}-${flight.flight_no}`} flight={flight} onPick={open} />

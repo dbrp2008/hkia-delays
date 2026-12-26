@@ -9,10 +9,10 @@ from pathlib import Path
 from flask import Flask, g, jsonify, request, send_from_directory
 
 from app.airline_codes import load as load_airline_codes, two_letter
-from app.airport_names import load as load_airport_names, route
+from app.airport_names import label, load as load_airport_names, route
 from app.daily import REFRESH_DAYS
 from app.flight_number import normalise
-from app.incoming import incoming
+from app.incoming import incoming, through
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
 from app.suggest import split, suggestions
@@ -155,7 +155,33 @@ def create_app(query=database_query, live_feed=None, warnings=None):
                     found["place"] = route(found.pop("places"), "arrival", airports)
                 result["incoming"] = found
             results.append(result)
-        return jsonify(number=number, results=results)
+        # A number that lands and then carries on gets one heading over its two records.
+        headings = []
+        for cargo in sorted({r["cargo"] for r in results}):
+            both = [r for r in results if r["cargo"] == cargo]
+            if len(both) != 2 or both[0]["flight_no"] != both[1]["flight_no"]:
+                continue
+            found = through([r for r in rows if r["is_cargo"] == cargo
+                             and r["flight_no"] == both[0]["flight_no"]])
+            if not found:
+                continue
+            arrival, departure = found
+            headings.append({
+                "cargo": cargo,
+                "flight_no": departure["flight_no"],
+                "from": [label(code, airports) for code in arrival["places"]],
+                "to": [label(code, airports) for code in departure["places"]],
+                "arrives": arrival["scheduled_time"].strftime("%H:%M"),
+                "departs": departure["scheduled_time"].strftime("%H:%M"),
+                "returns": arrival["places"][0] == departure["places"][-1],
+            })
+        # For those, show the arrival first, as it is flown first.
+        joined = {h["cargo"] for h in headings}
+        results.sort(key=lambda r: r["cargo"] in joined and r["direction"] == "departure")
+        for result in results:
+            if result["cargo"] in joined:
+                result["leg"] = 1 if result["direction"] == "arrival" else 2
+        return jsonify(number=number, results=results, through=headings)
 
     @app.get("/api/live")
     def live():

@@ -24,6 +24,7 @@ export type Flight = {
   }
   airline: { code: string; counted: number; late30: number } | null
   incoming: Incoming | null
+  leg?: 1 | 2 // set when the flight carries on under the same number
 }
 
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-")
@@ -58,7 +59,9 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
         <div>
           <p className="font-mono text-4xl font-bold text-amber-text">{flight.flight_no}</p>
           <p className="text-muted-foreground">
-            {departure ? "To" : "From"} {flight.places.join(", ")}. Latest scheduled time {flight.scheduled}.
+            {flight.leg ? `Leg ${flight.leg}: ` : ""}
+            {departure ? (flight.leg ? "Hong Kong to" : "To") : "From"} {flight.places.join(", ")}
+            {flight.leg && !departure ? " to Hong Kong" : ""}. Latest scheduled time {flight.scheduled}.
           </p>
         </div>
 
@@ -101,7 +104,12 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
           </>
         )}
 
-        {flight.incoming && <IncomingFlight incoming={flight.incoming} departs={flight.scheduled} onPick={onPick} />}
+        {flight.incoming && <IncomingFlight
+            incoming={flight.incoming}
+            departs={flight.scheduled}
+            onPick={onPick}
+            sameNumber={flight.incoming.flight_no === flight.flight_no}
+          />}
 
         {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
 

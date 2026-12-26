@@ -8,6 +8,7 @@ A web app that shows how often a flight to or from Hong Kong International Airpo
 
 - Search a flight number to see how often it was 15+ and 30+ minutes late in the last 3 months, with cancellations counted separately.
 - Keeps departures and arrivals, and passenger and cargo flights, apart.
+- When a flight number lands and then carries on, shows both legs under one "via Hong Kong" heading.
 - For visiting airlines, shows the likely incoming flight and how often a late arrival made the departure late. The match is inferred from the timetable. With live status on, it also shows today's status of that flight.
 - Ranks the most and least delayed flights, by share of late flights (30+ minutes for the most delayed, 15+ for the least) or by average delay.
 - Shows a banner when the Hong Kong Observatory has a typhoon, rainstorm or thunderstorm warning in force.

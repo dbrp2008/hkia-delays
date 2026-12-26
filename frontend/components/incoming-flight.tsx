@@ -15,21 +15,25 @@ export type Incoming = {
 
 const times = (count: Count) => `${count.late} of ${count.total} ${count.total === 1 ? "time" : "times"}`
 
-type Props = { incoming: Incoming; departs: string; onPick: (flight: string) => void }
+type Props = { incoming: Incoming; departs: string; onPick: (flight: string) => void; sameNumber: boolean }
 
-export function IncomingFlight({ incoming, departs, onPick }: Props) {
+export function IncomingFlight({ incoming, departs, onPick, sameNumber }: Props) {
   const { after_late, otherwise } = incoming
 
   return (
     <div className="space-y-2 rounded-xl border border-border p-4">
       <p>
-        Likely incoming flight: <button
+        Likely incoming flight: {sameNumber ? (
+          "this flight's first leg"
+        ) : (
+          <button
           type="button"
           className="cursor-pointer font-mono font-bold text-amber-text underline underline-offset-4"
           onClick={() => onPick(incoming.flight_no)}
         >
           {incoming.flight_no}
-        </button>{" "}
+        </button>
+        )}{" "}
         from{" "}
         {incoming.place}, due {incoming.scheduled}, {duration(incoming.ground_minutes)} before this one.
       </p>

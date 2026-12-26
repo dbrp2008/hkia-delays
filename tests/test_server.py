@@ -45,6 +45,12 @@ class FlightEndpointTest(unittest.TestCase):
         result = self.get("/api/flight?number=XX101", [row(1, 0)]).get_json()["results"][0]
         self.assertEqual(result["airline"], {"code": "XXX", "counted": 500, "late30": 40})
 
+    def test_number_that_carries_on_gets_a_heading(self):
+        arrivals = [{**row(d, 0, direction="arrival"), "scheduled_time": time(8, 0)} for d in range(5)]
+        reply = self.get("/api/flight?number=XX101", arrivals + [row(d, 0) for d in range(5)]).get_json()
+        self.assertEqual(reply["through"][0]["flight_no"], "XX 101")
+        self.assertEqual([r["leg"] for r in reply["results"]], [1, 2])
+
     def test_departure_names_its_incoming_flight(self):
         rows = [row(d, 0) for d in range(12)]
         arrivals = [{**r, "direction": "arrival", "flight_no": "XX 100", "scheduled_time": time(8, 0)} for r in rows]

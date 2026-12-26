@@ -25,6 +25,14 @@ function when(entry: Entry) {
   return other ? `${entry.time} on ${other[1]}` : entry.time
 }
 
+export // "Yesterday · 26/12", so two days' flights can't be mistaken for each other.
+function dayName(date: string, today: string) {
+  const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000)
+  const short = `${date.slice(8)}/${date.slice(5, 7)}`
+  const word = days === 0 ? "Today" : days === -1 ? "Yesterday" : days === 1 ? "Tomorrow" : null
+  return word ? `${word} · ${short}` : short
+}
+
 export function sentence(entry: Entry) {
   switch (entry.state) {
     case "departed":
@@ -69,7 +77,7 @@ export function LiveStatus({ number, direction, cargo }: { number: string; direc
     <div className="rise rounded-xl border border-border bg-muted/50 dark:bg-black/40 p-4">
       <p className="flex items-center gap-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">
         <span className="size-2 animate-pulse rounded-full bg-late motion-reduce:animate-none" />
-        Today
+        Live status
       </p>
       {live === "failed" ? (
         <p className="mt-2">Live status is unavailable right now.</p>
@@ -77,12 +85,12 @@ export function LiveStatus({ number, direction, cargo }: { number: string; direc
         <>
           {live.flights.length === 0 && <p className="mt-2">Not on today&apos;s board.</p>}
           {live.flights.map((entry) => (
-            <p key={`${entry.date}-${entry.scheduled}`} className={`mt-2 text-xl font-bold ${colour(entry)}`}>
-              {sentence(entry)}
-              {entry.date !== live.today && (
-                <span className="block text-sm font-normal text-muted-foreground">Flight of {entry.date}</span>
-              )}
-            </p>
+            <div key={`${entry.date}-${entry.scheduled}`} className="mt-3">
+              <p className="text-sm text-muted-foreground">
+                {dayName(entry.date, live.today)}, due {entry.scheduled}
+              </p>
+              <p className={`text-xl font-bold ${colour(entry)}`}>{sentence(entry)}</p>
+            </div>
           ))}
           <p className="mt-2 text-sm text-muted-foreground">
             From the airport&apos;s feed, checked {live.checked} Hong Kong time. May be wrong or delayed.

@@ -160,6 +160,9 @@ html:not(.dark) .rank-value {
   background: var(--tint);
 }
 
+/* Used for a moment by the light/dark button. */
+.theme-switching * { transition: none !important; }
+
 /* Departure-board motion. Switched off for people who ask for less movement. */
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes flip { from { transform: rotateX(90deg); } }

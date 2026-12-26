@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, time, timedelta
 
-from app.incoming import incoming, pair
+from app.incoming import incoming, pair, through
 
 
 def flight(direction, number, day, clock, places, delay=0):
@@ -30,6 +30,22 @@ class PairTest(unittest.TestCase):
                 flight("departure", "SQ 875", 0, "12:30", ["SIN"]), flight("departure", "SQ 883", 0, "14:10", ["SIN"])]
         self.assertEqual([(a["flight_no"], d["flight_no"]) for a, d in pair(rows)],
                          [("SQ 874", "SQ 875"), ("SQ 882", "SQ 883")])
+
+
+    def test_through_flight_keeps_its_number(self):
+        rows = [flight("arrival", "UA 153", 0, "09:35", ["SGN"]), flight("arrival", "UA 152", 0, "19:15", ["LAX"]),
+                flight("departure", "UA 152", 0, "21:15", ["SGN"])]
+        self.assertEqual([(a["flight_no"], d["flight_no"]) for a, d in pair(rows)], [("UA 152", "UA 152")])
+
+
+class ThroughTest(unittest.TestCase):
+    def test_weekly_flight_is_picked_up_but_a_one_off_is_not(self):
+        rows = []
+        for week in range(3):
+            rows += [flight("arrival", "5X 1", week * 7, "01:00", ["SDF"]),
+                     flight("departure", "5X 1", week * 7, "06:00", ["ANC"])]
+        self.assertIsNotNone(through(rows))
+        self.assertIsNone(through(rows[:2]))
 
 
 class IncomingTest(unittest.TestCase):
