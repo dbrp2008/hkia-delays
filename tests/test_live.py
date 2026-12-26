@@ -29,6 +29,7 @@ class FindTest(unittest.TestCase):
         for number in ("UA821", "NH7000"):
             with self.subTest(number=number):
                 self.assertEqual(find(DATA, number)[0]["minutes"], 195)
+                self.assertEqual(find(DATA, number)[0]["callsign"], "UAL821")     # the operator's
         self.assertEqual(find(DATA, "XX1"), [])
 
 

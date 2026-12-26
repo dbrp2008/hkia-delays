@@ -10,6 +10,7 @@ export type Entry = {
   minutes: number | null
   status: string
   arrival_minutes: number | null // as minutes, but also set once a flight has landed
+  callsign: string // what the plane transmits, such as "CPA234"; may be empty
 }
 
 export type Live = { today: string; checked: string; flights: Entry[] }

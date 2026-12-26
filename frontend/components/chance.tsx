@@ -1,7 +1,7 @@
 // The chance of being 30+ minutes late, updated when today's times say more.
 import type { Incoming } from "@/components/incoming-flight"
 import { dayName, when, type Entry, type Live } from "@/components/live-status"
-import type { Position } from "@/components/plane-bar"
+import type { Position, Track } from "@/components/plane-bar"
 import { duration } from "@/lib/duration"
 
 type Props = {
@@ -44,6 +44,22 @@ export function arrivalNow(live: Live | "failed" | null, direction: string, posi
   const sinceScheduled = minutesBetween(`${next.date}T${next.scheduled}`, `${live.today}T${live.checked}`)
   if (sinceScheduled - next.minutes < 5) return undefined
   return position && !position.on_ground && position.age_seconds < 90 ? "flying" : "due"
+}
+
+// True when the card is partly guesswork, so it's worth sending people to check elsewhere:
+// a time has passed with no word from the airport, or the plane should be in the air
+// and we can't see it now, or receivers say something the airport hasn't.
+export function unsure(live: Live | "failed" | null, track: Track | null) {
+  if (!live || live === "failed") return false
+  const next = nextFlight(live)
+  if (track?.flying) {
+    const { position, departed } = track
+    if (!departed || !position || position.age_seconds > 90) return true
+    if (arrivalNow(live, track.to === "HKG" ? "arrival" : "departure", position)) return true
+  }
+  if (!next) return false
+  const late = next.state === "expected" ? (next.minutes ?? 0) : 0
+  return minutesBetween(`${next.date}T${next.scheduled}`, `${live.today}T${live.checked}`) - late >= 5
 }
 
 // The airport's time, when the box is built on it: the flight is already 30+ late,

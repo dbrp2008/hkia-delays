@@ -1,5 +1,5 @@
 // Everything shown for one flight in one direction.
-import { arrivalNow, Chance, coveredEntry, todayHasGone } from "@/components/chance"
+import { arrivalNow, Chance, coveredEntry, todayHasGone, unsure } from "@/components/chance"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
 import { PlaneBar, useTrack } from "@/components/plane-bar"
@@ -51,6 +51,8 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
   const airborne =
     track?.flying === true && !(track.position?.on_ground && track.position.progress < 0.5)
   const position = track?.flying ? track.position : null
+  // Only known for flights on today's board.
+  const callsign = live && live !== "failed" ? live.flights.find((f) => f.callsign)?.callsign : undefined
   const verb = departure ? "Left" : "Arrived"
   // One scale for the whole chart: late bars go up from zero, early bars go down.
   // The top is at least 30 minutes, so tiny delays don't look dramatic.
@@ -103,6 +105,21 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
 
         {/* The answer comes first, unless today's flight has gone and it is about a later one. */}
         {todayHasGone(live) ? [status, outlook] : [outlook, status]}
+
+        {callsign && unsure(live, track) && (
+          <p className="text-sm text-muted-foreground">
+            Need to be sure?{" "}
+            <a
+              className="font-bold text-foreground underline underline-offset-4"
+              href={`https://www.flightaware.com/live/flight/${callsign}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Check {flight.flight_no} on FlightAware
+            </a>
+            , a separate flight tracker.
+          </p>
+        )}
 
         {flight.incoming && <IncomingFlight
             incoming={flight.incoming}
