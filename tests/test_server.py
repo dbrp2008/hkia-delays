@@ -1,5 +1,7 @@
+import os
 import unittest
 from datetime import date, time, timedelta
+from unittest.mock import patch
 
 try:
     from app.server import create_app
@@ -111,6 +113,26 @@ class RankingsEndpointTest(unittest.TestCase):
 
     def test_bad_choice_is_rejected(self):
         self.assertEqual(self.get("luck").status_code, 400)
+
+
+@unittest.skipIf(create_app is None, "Flask not installed")
+class DatabaseTest(unittest.TestCase):
+    def test_a_request_runs_in_one_transaction(self):
+        ran = []
+
+        class Connection:
+            columns = []
+
+            def run(self, sql, **params):
+                ran.append(sql.split()[0])
+                return []
+
+            def close(self):
+                ran.append("closed")
+
+        with patch("app.server.connect", return_value=Connection()), patch.dict(os.environ, {"DATABASE_URL": "x"}):
+            create_app().test_client().get("/api/rankings?direction=departure&cargo=false&sort=share")
+        self.assertEqual(ran, ["BEGIN", "SELECT", "ROLLBACK", "closed"])
 
 
 if __name__ == "__main__":

@@ -82,9 +82,15 @@ TYPICAL = """
 
 
 def database_query(sql, **params):
-    """Run one query and return dicts. One connection is shared per web request."""
+    """Run one query and return dicts. One connection is shared per web request.
+
+    The request's queries run in one transaction. Without it, Neon's connection
+    pooler can send a query's text and its values to different database sessions,
+    so that searches made at the same moment fail.
+    """
     if "db" not in g:
         g.db = connect(os.environ["DATABASE_URL"].strip())
+        g.db.run("BEGIN READ ONLY")
     rows = g.db.run(sql, **params)
     names = [column["name"] for column in g.db.columns]
     return [dict(zip(names, row)) for row in rows]
@@ -110,7 +116,10 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
     def close_database(_error):
         connection = g.pop("db", None)
         if connection is not None:
-            connection.close()
+            try:
+                connection.run("ROLLBACK")     # nothing was written; this ends the transaction
+            finally:
+                connection.close()
 
     def since():
         # The page says "last 3 months", so older rows are not counted.
