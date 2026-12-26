@@ -35,7 +35,7 @@ airport feed -> daily job (GitHub Actions) -> Postgres (Neon) -> Flask (Render) 
 
 ## Run the website
 
-Needs Python 3, Node.js and a Postgres database address in `.env` (see `.env.example`).
+Needs Python 3, Node.js and a Postgres database address in `.env` (see `.env.example`). `ADSB_LOL_KEY` is optional: an adsb.lol API key, used for plane positions.
 
 ```
 pip install -r requirements.txt

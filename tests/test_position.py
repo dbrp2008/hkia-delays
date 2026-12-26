@@ -1,7 +1,10 @@
+import io
+import os
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
-from app.position import HKG, PositionFeed, airborne, along, track
+from app.position import HKG, PositionFeed, airborne, along, download, track
 from collect import HKT
 
 LAX = (33.9425, -118.408)
@@ -72,6 +75,20 @@ class FeedTest(unittest.TestCase):
     def test_both_sources_down(self):
         with self.assertRaises(OSError):
             self.feed({"adsb.lol": OSError(), "adsb.fi": OSError()}, [100]).get("CPA1")
+
+
+class KeyTest(unittest.TestCase):
+    def test_key_goes_to_adsb_lol_only(self):
+        sent = {}
+
+        def fake(request, timeout):
+            sent[request.host] = request.get_header("X-api-key")
+            return io.BytesIO(b"{}")
+
+        with patch("app.position.urlopen", fake), patch.dict(os.environ, {"ADSB_LOL_KEY": "made-up"}):
+            download("https://api.adsb.lol/v2/callsign/CPA1")
+            download("https://opendata.adsb.fi/api/v2/callsign/CPA1")
+        self.assertEqual(sent, {"api.adsb.lol": "made-up", "opendata.adsb.fi": None})
 
 
 class TrackTest(unittest.TestCase):

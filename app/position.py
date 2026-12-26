@@ -8,6 +8,7 @@ is remembered for that.
 import json
 import logging
 import math
+import os
 import threading
 import time
 from datetime import datetime, timedelta
@@ -31,6 +32,10 @@ KMH_PER_KNOT = 1.852
 
 def download(url):
     request = Request(url, headers={"User-Agent": "hkia-delays/1.0"})
+    # Optional. Without one, adsb.lol's daily limit is shared by everyone on the same address.
+    key = os.environ.get("ADSB_LOL_KEY", "").strip()
+    if key and url.startswith("https://api.adsb.lol/"):
+        request.add_header("x-api-key", key)
     with urlopen(request, timeout=8) as reply:
         return json.load(reply)
 
