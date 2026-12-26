@@ -67,8 +67,8 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
             </p>
             {data.ranked > 0 && (
               <>
-                <Table title="Most delayed" rows={data.worst} place={place} onPick={onPick} />
-                <Table title="Least delayed" rows={data.best} place={place} onPick={onPick} />
+                <Table title="Most delayed" rows={data.worst} place={place} sort={choice.sort} onPick={onPick} />
+                <Table title="Least delayed" rows={data.best} place={place} sort={choice.sort} onPick={onPick} />
               </>
             )}
           </>
@@ -78,7 +78,26 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
   )
 }
 
-function Table({ title, rows, place, onPick }: { title: string; rows: Row[]; place: string; onPick: (flight: string) => void }) {
+// The two delay figures. The one being sorted by is shown first, since people read left to right.
+const COLUMNS = {
+  share: {
+    heading: "30+ late",
+    cell: (row: Row) => {
+      const share = Math.round((row.late30 / row.counted) * 100)
+      return <span className={share >= 30 ? "text-late" : ""}>{share}%</span>
+    },
+  },
+  average: {
+    heading: "Average",
+    cell: (row: Row) => `${Math.round(row.average)} min`,
+  },
+}
+
+type TableProps = { title: string; rows: Row[]; place: string; sort: string; onPick: (flight: string) => void }
+
+function Table({ title, rows, place, sort, onPick }: TableProps) {
+  const columns = sort === "average" ? [COLUMNS.average, COLUMNS.share] : [COLUMNS.share, COLUMNS.average]
+
   return (
     <Card className="rise">
       <CardContent>
@@ -89,32 +108,35 @@ function Table({ title, rows, place, onPick }: { title: string; rows: Row[]; pla
               <tr>
                 <th scope="col" className="py-2 text-left">Flight</th>
                 <th scope="col" className="px-2 text-left">{place}</th>
-                <th scope="col" className="px-2 text-right">30+ late</th>
-                <th scope="col" className="px-2 text-right">Average</th>
+                {columns.map((column) => (
+                  <th key={column.heading} scope="col" className="px-2 text-right">
+                    {column.heading}
+                  </th>
+                ))}
                 <th scope="col" className="text-right">Flights</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
-                const share = Math.round((row.late30 / row.counted) * 100)
-                return (
-                  <tr key={row.flight_no} className="border-t border-border">
-                    <th scope="row" className="py-1 text-left whitespace-nowrap">
-                      <button
-                        type="button"
-                        className="min-h-9 cursor-pointer font-bold text-amber underline-offset-4 hover:underline"
-                        onClick={() => onPick(row.flight_no)}
-                      >
-                        {row.flight_no}
-                      </button>
-                    </th>
-                    <td className="px-2">{row.place}</td>
-                    <td className={`px-2 text-right ${share >= 30 ? "text-late" : ""}`}>{share}%</td>
-                    <td className="px-2 text-right whitespace-nowrap">{Math.round(row.average)} min</td>
-                    <td className="text-right">{row.counted}</td>
-                  </tr>
-                )
-              })}
+              {rows.map((row) => (
+                <tr key={row.flight_no} className="border-t border-border">
+                  <th scope="row" className="py-1 text-left whitespace-nowrap">
+                    <button
+                      type="button"
+                      className="min-h-9 cursor-pointer font-bold text-amber underline-offset-4 hover:underline"
+                      onClick={() => onPick(row.flight_no)}
+                    >
+                      {row.flight_no}
+                    </button>
+                  </th>
+                  <td className="px-2">{row.place}</td>
+                  {columns.map((column) => (
+                    <td key={column.heading} className="px-2 text-right whitespace-nowrap">
+                      {column.cell(row)}
+                    </td>
+                  ))}
+                  <td className="text-right">{row.counted}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
