@@ -10,6 +10,7 @@ from pathlib import Path
 from flask import Flask, g, jsonify, request, send_from_directory
 
 from app.flight_number import PATTERN, normalise
+from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
 from app.stats import FEW, summarise
 from collect import DAYS_BACK, HKT
@@ -34,9 +35,15 @@ def database_query(sql, **params):
     return [dict(zip(names, row)) for row in rows]
 
 
-def create_app(query=database_query):
-    """query is passed in so the tests can use made-up rows instead of Neon."""
+def create_app(query=database_query, live_feed=None):
+    """The arguments let the tests use made-up data instead of Neon and the airport.
+
+    Live status is off unless LIVE_STATUS=on, because the airport has not yet
+    said whether today's data may be shown.
+    """
     app = Flask(__name__, static_folder=None)
+    if live_feed is None and os.environ.get("LIVE_STATUS") == "on":
+        live_feed = LiveFeed()
 
     @app.teardown_appcontext
     def close_database(_error):
@@ -91,6 +98,21 @@ def create_app(query=database_query):
                 result["airline"] = {"code": latest["airline"], **total}
             results.append(result)
         return jsonify(number=number, results=results)
+
+    @app.get("/api/live")
+    def live():
+        if live_feed is None:
+            return jsonify(error="off"), 404
+        number = normalise(request.args.get("number", "")[:20])
+        key = (request.args.get("direction"), request.args.get("cargo") == "true")
+        if not number or key not in FEED_NAMES:
+            return jsonify(error="format"), 400
+        today = datetime.now(HKT).date().isoformat()
+        try:
+            data, checked = live_feed.get(today, FEED_NAMES[key])
+        except OSError:
+            return jsonify(error="unavailable"), 502
+        return jsonify(today=today, checked=checked, flights=find(data, number))
 
     @app.get("/api/summary")
     def summary():

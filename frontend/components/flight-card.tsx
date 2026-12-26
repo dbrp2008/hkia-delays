@@ -1,4 +1,5 @@
 // Everything shown for one flight in one direction.
+import { LiveStatus } from "@/components/live-status"
 import { Stat } from "@/components/stat"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -57,6 +58,9 @@ export function FlightCard({ flight }: { flight: Flight }) {
             {departure ? "To" : "From"} {flight.places.join(", ")}. Latest scheduled time {flight.scheduled}.
           </p>
         </div>
+
+        <LiveStatus number={flight.flight_no} direction={flight.direction} cargo={flight.cargo} />
+
 
         {airline ? (
           <div className="space-y-2">

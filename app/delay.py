@@ -22,7 +22,8 @@ def delay_minutes(block_date, time, status):
     status = status or ""
     match = FINISHED.fullmatch(status)
     if not match:
-        if status not in NO_TIME and not status.startswith("Est at "):
+        # "Landed" (seen on live arrivals) is not at the gate yet.
+        if status not in NO_TIME and not status.startswith(("Est at ", "Landed ")):
             logging.warning("unrecognised flight status: %r", status)
         return None
 
