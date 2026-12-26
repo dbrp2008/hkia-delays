@@ -10,6 +10,7 @@ from flask import Flask, g, jsonify, request, send_from_directory
 
 from app.airline_codes import load as load_airline_codes, two_letter
 from app.airport_names import label, load as load_airport_names
+from app.daily import REFRESH_DAYS
 from app.flight_number import normalise
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
@@ -188,6 +189,11 @@ def create_app(query=database_query, live_feed=None, warnings=None):
             return jsonify(error="empty"), 404
         figures = summarise(rows)
         del figures["recent"]
+        # A recent day is fetched again each run, so say how much is still to come.
+        day = rows[0]["service_date"]
+        recent = day >= datetime.now(HKT).date() - timedelta(days=REFRESH_DAYS)
+        figures["pending"] = sum(1 for r in rows if recent and r["delay_minutes"] is None
+                                 and not r["cancelled"])
         return jsonify(date=rows[0]["service_date"].isoformat(), **figures)
 
     @app.get("/")

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 
-type Summary = { date: string; counted: number; late15: number; late30: number; cancelled: number }
+type Summary = { date: string; counted: number; late15: number; late30: number; cancelled: number; pending: number }
 
 type Search =
   | { state: "idle" }
@@ -156,6 +156,11 @@ export default function Page() {
             <h2 className="mb-4 text-xs tracking-[0.2em] text-muted-foreground uppercase">
               Passenger departures on {summary.date}
             </h2>
+            {summary.pending > 0 && (
+              <p className="mb-3 text-sm text-amber">
+                Still updating: {summary.pending} flights have no final time yet, so late ones may be missing.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="flights counted">
                 <Flap text={String(summary.counted)} />
