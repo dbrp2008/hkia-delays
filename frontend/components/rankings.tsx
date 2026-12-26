@@ -3,14 +3,15 @@ import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { duration } from "@/lib/duration"
 
-type Row = { flight_no: string; place: string; counted: number; late30: number; average: number }
+type Row = { flight_no: string; place: string; counted: number; late15: number; late30: number; average: number }
 type Reply = { ranked: number; minimum: number; worst: Row[]; best: Row[] }
 
 const CHOICES = {
   direction: [["departure", "Departures"], ["arrival", "Arrivals"]],
   cargo: [["false", "Passenger"], ["true", "Cargo"]],
-  sort: [["share", "By 30+ min share"], ["average", "By average delay"]],
+  sort: [["share", "By late share"], ["average", "By average delay"]],
 } as const
 
 type Key = keyof typeof CHOICES
@@ -63,7 +64,8 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
           <>
             <p className="text-sm text-muted-foreground">
               {data.ranked} flights have {data.minimum} or more records in the last 3 months. Average delay counts
-              early flights as 0 minutes. Select a flight to see its record.
+              early flights as 0 minutes. By late share, Most delayed counts flights 30+ minutes late and Least delayed
+              counts 15+. Select a flight to see its record.
             </p>
             {data.ranked > 0 && (
               <>
@@ -84,9 +86,14 @@ const COLUMNS = {
     heading: "30+ late",
     cell: (row: Row) => `${Math.round((row.late30 / row.counted) * 100)}%`,
   },
+  // Used for Least delayed: many flights are never 30+ late, so 30+ can't separate them.
+  early: {
+    heading: "15+ late",
+    cell: (row: Row) => `${((row.late15 / row.counted) * 100).toFixed(1)}%`,
+  },
   average: {
     heading: "Average",
-    cell: (row: Row) => `${Math.round(row.average)} min`,
+    cell: (row: Row) => duration(row.average, 1),
   },
 }
 
@@ -105,7 +112,8 @@ function shade(tone: keyof typeof SHADES, rank: number, total: number) {
 type TableProps = { tone: keyof typeof SHADES; title: string; rows: Row[]; place: string; sort: string; onPick: (flight: string) => void }
 
 function Table({ tone, title, rows, place, sort, onPick }: TableProps) {
-  const columns = sort === "average" ? [COLUMNS.average, COLUMNS.share] : [COLUMNS.share, COLUMNS.average]
+  const share = tone === "green" ? COLUMNS.early : COLUMNS.share
+  const columns = sort === "average" ? [COLUMNS.average, COLUMNS.share] : [share, COLUMNS.average]
 
   return (
     <Card className="rise">

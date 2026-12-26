@@ -3,6 +3,7 @@ import { LiveStatus } from "@/components/live-status"
 import { Stat } from "@/components/stat"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
+import { duration } from "@/lib/duration"
 
 type Recent = { date: string; minutes: number }
 
@@ -29,8 +30,8 @@ const colour = (minutes: number) => (minutes >= 30 ? "bg-late" : minutes >= 15 ?
 
 function typical(minutes: number | null) {
   if (minutes === null) return "-"
-  if (minutes < 0) return `${-minutes} min early`
-  return `${minutes} min late`
+  if (minutes < 0) return `${duration(-minutes)} early`
+  return `${duration(minutes)} late`
 }
 
 export function FlightCard({ flight }: { flight: Flight }) {

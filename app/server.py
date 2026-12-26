@@ -35,6 +35,7 @@ FLIGHT_ROWS = """
 RANKING_ROWS = """
     SELECT flight_no,
            count(delay_minutes) AS counted,
+           count(*) FILTER (WHERE delay_minutes >= 15) AS late15,
            count(*) FILTER (WHERE delay_minutes >= 30) AS late30,
            (avg(greatest(delay_minutes, 0))
                 FILTER (WHERE delay_minutes IS NOT NULL))::float AS average,

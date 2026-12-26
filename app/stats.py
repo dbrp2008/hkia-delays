@@ -30,13 +30,16 @@ def summarise(rows):
 def rank(rows, sort):
     """Split flights into the most and least delayed.
 
-    rows: dicts with flight_no, counted, late30, average and place.
+    rows: dicts with flight_no, counted, late15, late30, average and place.
     sort: "share" (of flights 30+ minutes late) or "average" (delay in minutes).
     Ties are settled by the other measure, then by who has more records.
+    The least delayed count 15+ minutes, because many flights are never 30+ late.
     """
     share = lambda r: r["late30"] / r["counted"]
+    early_share = lambda r: r["late15"] / r["counted"]
     average = lambda r: r["average"]
     first, second = (share, average) if sort == "share" else (average, share)
     worst = sorted(rows, key=lambda r: (-first(r), -second(r), -r["counted"], r["flight_no"]))
-    best = sorted(rows, key=lambda r: (first(r), second(r), -r["counted"], r["flight_no"]))
+    low, then = (early_share, average) if sort == "share" else (average, share)
+    best = sorted(rows, key=lambda r: (low(r), then(r), -r["counted"], r["flight_no"]))
     return worst[:TOP], best[:TOP]

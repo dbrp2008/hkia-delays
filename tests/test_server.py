@@ -52,8 +52,9 @@ class FlightEndpointTest(unittest.TestCase):
         self.assertEqual(self.get("/api/flight?number=hello", []).status_code, 400)
 
 
-def ranked(number, late30, average, counted=40):
+def ranked(number, late30, average, counted=40, late15=None):
     return {"flight_no": number, "counted": counted, "late30": late30,
+            "late15": late30 if late15 is None else late15,
             "average": average, "place": "LAX"}
 
 
@@ -69,6 +70,12 @@ class RankingsEndpointTest(unittest.TestCase):
         self.assertEqual(self.get("share").get_json()["worst"][0]["flight_no"], "XX 1")
         self.assertEqual(self.get("average").get_json()["worst"][0]["flight_no"], "XX 2")
         self.assertEqual(self.get("share").get_json()["best"][0]["flight_no"], "XX 3")
+
+    def test_least_delayed_counts_15_minutes(self):
+        rows = [ranked("XX 1", 0, 1.0, late15=8), ranked("XX 2", 0, 5.0, late15=1)]
+        client = create_app(lambda sql, **params: list(rows)).test_client()
+        reply = client.get("/api/rankings?direction=departure&cargo=false&sort=share")
+        self.assertEqual(reply.get_json()["best"][0]["flight_no"], "XX 2")
 
     def test_bad_choice_is_rejected(self):
         self.assertEqual(self.get("luck").status_code, 400)

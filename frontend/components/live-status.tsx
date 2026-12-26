@@ -1,5 +1,6 @@
 // Today's status from the airport's live feed. Shows nothing if it is switched off.
 import { useEffect, useState } from "react"
+import { duration } from "@/lib/duration"
 
 type Entry = {
   date: string
@@ -15,7 +16,7 @@ type Live = { today: string; checked: string; flights: Entry[] }
 function late(minutes: number | null) {
   if (minutes === null) return ""
   if (minutes === 0) return ", on time"
-  return minutes < 0 ? `, ${-minutes} minutes early` : `, ${minutes} minutes late`
+  return minutes < 0 ? `, ${duration(-minutes)} early` : `, ${duration(minutes)} late`
 }
 
 // The airport adds "(DD/MM/YYYY)" when a time falls on a different day, so say so.
