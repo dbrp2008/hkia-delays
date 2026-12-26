@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import Flask, g, jsonify, request, send_from_directory
 
+from app.airline_codes import load as load_airline_codes, two_letter
 from app.flight_number import PATTERN, normalise
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
@@ -60,6 +61,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
     """
     app = Flask(__name__, static_folder=None)
     warnings = warnings or Warnings()
+    airline_codes = load_airline_codes()
     if live_feed is None and os.environ.get("LIVE_STATUS") == "on":
         live_feed = LiveFeed()
 
@@ -78,6 +80,7 @@ def create_app(query=database_query, live_feed=None, warnings=None):
         number = normalise(request.args.get("number", "")[:20])
         if not number:
             return jsonify(error="format"), 400
+        number = two_letter(number, airline_codes)     # "CPA520" -> "CX520"
 
         rows = query(FLIGHT_ROWS, number=number, since=since())
         if not rows:
