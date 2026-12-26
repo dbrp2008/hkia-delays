@@ -67,8 +67,8 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
             </p>
             {data.ranked > 0 && (
               <>
-                <Table title="Most delayed" rows={data.worst} place={place} sort={choice.sort} onPick={onPick} />
-                <Table title="Least delayed" rows={data.best} place={place} sort={choice.sort} onPick={onPick} />
+                <Table tone="red" title="Most delayed" rows={data.worst} place={place} sort={choice.sort} onPick={onPick} />
+                <Table tone="green" title="Least delayed" rows={data.best} place={place} sort={choice.sort} onPick={onPick} />
               </>
             )}
           </>
@@ -82,10 +82,7 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
 const COLUMNS = {
   share: {
     heading: "30+ late",
-    cell: (row: Row) => {
-      const share = Math.round((row.late30 / row.counted) * 100)
-      return <span className={share >= 30 ? "text-late" : ""}>{share}%</span>
-    },
+    cell: (row: Row) => `${Math.round((row.late30 / row.counted) * 100)}%`,
   },
   average: {
     heading: "Average",
@@ -93,9 +90,21 @@ const COLUMNS = {
   },
 }
 
-type TableProps = { title: string; rows: Row[]; place: string; sort: string; onPick: (flight: string) => void }
+// Strongest colour for rank 1, getting lighter down the table. Neither end is white.
+const SHADES = {
+  red: ["#ff4545", "#ffc4c4"],
+  green: ["#22d86e", "#c2f5d8"],
+}
 
-function Table({ title, rows, place, sort, onPick }: TableProps) {
+function shade(tone: keyof typeof SHADES, rank: number, total: number) {
+  const [strong, light] = SHADES[tone]
+  const towardsLight = total > 1 ? Math.round((rank / (total - 1)) * 100) : 0
+  return `color-mix(in srgb, ${light} ${towardsLight}%, ${strong})`
+}
+
+type TableProps = { tone: keyof typeof SHADES; title: string; rows: Row[]; place: string; sort: string; onPick: (flight: string) => void }
+
+function Table({ tone, title, rows, place, sort, onPick }: TableProps) {
   const columns = sort === "average" ? [COLUMNS.average, COLUMNS.share] : [COLUMNS.share, COLUMNS.average]
 
   return (
@@ -117,7 +126,7 @@ function Table({ title, rows, place, sort, onPick }: TableProps) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {rows.map((row, rank) => (
                 <tr key={row.flight_no} className="border-t border-border">
                   <th scope="row" className="py-1 text-left whitespace-nowrap">
                     <button
@@ -129,8 +138,13 @@ function Table({ title, rows, place, sort, onPick }: TableProps) {
                     </button>
                   </th>
                   <td className="px-2">{row.place}</td>
-                  {columns.map((column) => (
-                    <td key={column.heading} className="px-2 text-right whitespace-nowrap">
+                  {columns.map((column, position) => (
+                    <td
+                      key={column.heading}
+                      className="px-2 text-right whitespace-nowrap"
+                      // Only the figure being sorted by (the first one) is coloured.
+                      style={position === 0 ? { color: shade(tone, rank, rows.length) } : undefined}
+                    >
                       {column.cell(row)}
                     </td>
                   ))}
