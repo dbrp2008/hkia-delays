@@ -45,13 +45,30 @@ def base_chance(flight, airline, everyone):
     return shrunk(*flight, shrunk(*airline, typical))
 
 
+def never_rising(chances):
+    """More time on the ground should never mean a higher chance.
+
+    A group with only a few flights can come out higher than the one with less
+    time. Those neighbours are then both given their average, and so on until
+    nothing rises. Each group counts equally in the average.
+    """
+    blocks = []                         # [average, how many groups]
+    for chance in chances:
+        blocks.append([chance, 1])
+        while len(blocks) > 1 and blocks[-1][0] > blocks[-2][0]:
+            (high, high_n), (low, low_n) = blocks.pop(), blocks.pop()
+            blocks.append([(high * high_n + low * low_n) / (high_n + low_n), high_n + low_n])
+    return [average for average, n in blocks for _ in range(n)]
+
+
 def band_chances(own, base, everyone):
     """One chance for each band of time on the ground.
 
     own: (late, total) per band for this flight. everyone: the same for all
     matched departures. base: the flight's chance when nothing else is known.
     """
-    return [shrunk(*mine, shrunk(*all_flights, base)) for mine, all_flights in zip(own, everyone)]
+    return never_rising([shrunk(*mine, shrunk(*all_flights, base))
+                         for mine, all_flights in zip(own, everyone)])
 
 
 def load():

@@ -10,7 +10,7 @@ import random
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from app.chance import LATE, band, shrunk, time_left
+from app.chance import EDGES, LATE, band, band_chances, shrunk, time_left
 from app.incoming import BASED_HERE, pair
 from app.load import COLUMNS, read_files
 
@@ -151,10 +151,14 @@ def main():
             base = from_record(record, r)
             which, was_late = band(r["left"]), r["incoming_delay"] >= LATE
             typical = record.rate(("band", which), base)
+            bands = range(len(EDGES) + 1)
+            # The same sum the site does, so that what is tested is what is shown.
+            own = band_chances([record.get(("flight band", r["flight_no"], b)) for b in bands], base,
+                               [record.get(("band", b)) for b in bands])
             after = record.rate(("after", was_late), base)
             for name, p in (("record only", base),
                             ("time left, all flights", typical),
-                            ("time left, this flight", record.rate(("flight band", r["flight_no"], which), typical)),
+                            ("time left, this flight", own[which]),
                             ("incoming late or not", record.rate(("flight after", r["flight_no"], was_late), after))):
                 methods[name].append((day, p, late))
 
