@@ -1,6 +1,6 @@
 // Everything shown for one flight in one direction.
-// On a wide screen: the flight and its figures on the left, today's news on the
-// right, starting level with the flight number.
+// On a wide screen: the flight and today's news on the left, its past record on
+// the right. Both sides always have something in them, so neither is left bare.
 import { arrivalNow, Chance, coveredEntry, todayHasGone, unsure } from "@/components/chance"
 import { FlownOutBox, type FlownOut } from "@/components/flown-out"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
@@ -104,7 +104,8 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
   const highest = Math.max(30, ...stats.recent.map((r) => r.minutes))
   const earliest = Math.max(0, ...stats.recent.map((r) => -r.minutes))
   const pixelsPerMinute = 110 / (highest + earliest)
-  const above = highest * pixelsPerMinute + 20 // 20px leaves room for the number
+  // Only as tall as the longest delay needs; 20px leaves room for the number.
+  const above = Math.max(0, ...stats.recent.map((r) => r.minutes)) * pixelsPerMinute + 20
   const below = earliest ? earliest * pixelsPerMinute + 20 : 0
 
   const outlook = (
@@ -136,12 +137,11 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
   )
 
   return (
-    <div className="flex flex-col gap-4 @5xl:grid @5xl:grid-cols-[3fr_2fr] @5xl:grid-rows-[auto_auto_1fr] @5xl:items-start @5xl:gap-x-6">
-      <div className="-order-2 space-y-2 @5xl:col-start-1">{children}</div>
-      <div className="@5xl:col-start-1">{outlook}</div>
-
-      {/* "contents" on a phone, so these can be ordered around the boxes on the left. */}
-      <div className="contents @5xl:col-start-2 @5xl:row-span-3 @5xl:row-start-1 @5xl:flex @5xl:flex-col @5xl:gap-4">
+    <div className="grid gap-4 @5xl:grid-cols-2 @5xl:items-start @5xl:gap-x-6">
+      {/* Today. The "order" numbers only move things up within this column. */}
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="-order-2 space-y-2">{children}</div>
+        {outlook}
         {status}
 
         {callsign && unsure(live, track) && (
@@ -170,7 +170,8 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
           />}
       </div>
 
-      <div className="space-y-4 @5xl:col-start-1">
+      {/* The record */}
+      <div className="min-w-0 space-y-4">
         {airline ? (
           <div className="space-y-2">
             <p className="text-lg font-bold">
@@ -193,7 +194,7 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
               flights.
             </p>
             {/* The third box is a little wider, so "13 min late" stays on one line. */}
-            <div className="grid gap-3 min-[20rem]:grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr_1fr]">
+            <div className="grid gap-3 min-[20rem]:grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr_1fr] @5xl:grid-cols-2">
               <Stat label={`15+ min late (${stats.late15} of ${stats.counted})`}>
                 {percent(stats.late15, stats.counted)}
               </Stat>
@@ -217,39 +218,39 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
             </p>
             {/* If 14 days don't fit, this scrolls. "reverse" makes it start at the newest. */}
             <div className="flex flex-row-reverse overflow-x-auto">
-            <ol className="flex grow gap-1">
-              {stats.recent.map((r, index) => {
-                const early = r.minutes < 0
-                const bar = (
-                  <span
-                    className={`${early ? "grow-down rounded-b" : "grow-up rounded-t"} ${colour(r.minutes)}`}
-                    style={{
-                      height: Math.max(3, Math.abs(r.minutes) * pixelsPerMinute),
-                      animationDelay: `${index * 50}ms`,
-                    }}
-                  />
-                )
-                return (
-                  <li
-                    key={index}
-                    className="flex flex-1 flex-col text-center font-mono text-xs"
-                    aria-label={`${r.date}: ${early ? `${-r.minutes} minutes early` : `${r.minutes} minutes late`}`}
-                  >
-                    <div className="flex flex-col justify-end border-b border-muted-foreground" style={{ height: above }}>
-                      {!early && <span className="mb-1">{r.minutes}</span>}
-                      {!early && bar}
-                    </div>
-                    <div className="flex flex-col" style={{ height: below }}>
-                      {early && bar}
-                      {early && <span className="mt-1">{r.minutes}</span>}
-                    </div>
-                    <span className="mt-1 border-t border-border pt-1 text-muted-foreground">
-                      {Number(r.date.slice(8))}
-                    </span>
-                  </li>
-                )
-              })}
-            </ol>
+              <ol className="flex grow gap-1">
+                {stats.recent.map((r, index) => {
+                  const early = r.minutes < 0
+                  const bar = (
+                    <span
+                      className={`${early ? "grow-down rounded-b" : "grow-up rounded-t"} ${colour(r.minutes)}`}
+                      style={{
+                        height: Math.max(3, Math.abs(r.minutes) * pixelsPerMinute),
+                        animationDelay: `${index * 50}ms`,
+                      }}
+                    />
+                  )
+                  return (
+                    <li
+                      key={index}
+                      className="flex flex-1 flex-col text-center font-mono text-xs"
+                      aria-label={`${r.date}: ${early ? `${-r.minutes} minutes early` : `${r.minutes} minutes late`}`}
+                    >
+                      <div className="flex flex-col justify-end border-b border-muted-foreground" style={{ height: above }}>
+                        {!early && <span className="mb-1">{r.minutes}</span>}
+                        {!early && bar}
+                      </div>
+                      <div className="flex flex-col" style={{ height: below }}>
+                        {early && bar}
+                        {early && <span className="mt-1">{r.minutes}</span>}
+                      </div>
+                      <span className="mt-1 border-t border-border pt-1 text-muted-foreground">
+                        {Number(r.date.slice(8))}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ol>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               Above the line is late, below it is early. The bottom row is the day of the month. Green: under 15 min. Amber: 15
