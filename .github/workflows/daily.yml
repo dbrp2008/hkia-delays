@@ -2,8 +2,12 @@ name: Daily flight data
 
 on:
   schedule:
-    # Times here are UTC. 01:17 UTC is 09:17 in Hong Kong.
-    - cron: "17 1 * * *"
+    # Times here are UTC; Hong Kong is 8 hours ahead. GitHub may start a run
+    # late or skip it, and the later runs also pick up very late flights.
+    - cron: "17 1 * * *"   # 09:17 in Hong Kong
+    - cron: "17 3 * * *"   # 11:17
+    - cron: "17 4 * * *"   # 12:17
+    - cron: "17 5 * * *"   # 13:17
   workflow_dispatch:    # adds a "Run workflow" button for manual runs
 
 permissions:
