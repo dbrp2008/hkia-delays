@@ -1,5 +1,6 @@
 // Everything shown for one flight in one direction.
-// On a wide screen: the figures on the left, today's news on the right.
+// On a wide screen: the flight and its figures on the left, today's news on the
+// right, starting level with the flight number.
 import { arrivalNow, Chance, coveredEntry, todayHasGone, unsure } from "@/components/chance"
 import { FlownOutBox, type FlownOut } from "@/components/flown-out"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
@@ -63,7 +64,7 @@ export function FlightCard({ flight, onPick }: Props) {
   return (
     <Card className="rise">
       <CardContent className="space-y-4">
-        <div className="space-y-2">
+        <FlightDetails flight={flight} onPick={onPick}>
           <FlightName flight={flight} />
           <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
             {departure ? "Leaving" : "Arriving in"} Hong Kong
@@ -73,14 +74,14 @@ export function FlightCard({ flight, onPick }: Props) {
           <p className="text-muted-foreground">
             Latest scheduled {flight.direction} {flight.scheduled}.
           </p>
-        </div>
-        <FlightDetails flight={flight} onPick={onPick} />
+        </FlightDetails>
       </CardContent>
     </Card>
   )
 }
 
-export function FlightDetails({ flight, onPick }: Props) {
+// "children" is whatever heads the left column.
+export function FlightDetails({ flight, onPick, children }: Props & { children: React.ReactNode }) {
   const { stats, airline } = flight
   const departure = flight.direction === "departure"
   const live = useLive(flight.flight_no, flight.direction, flight.cargo)
@@ -120,7 +121,7 @@ export function FlightDetails({ flight, onPick }: Props) {
   )
   // The answer comes first on a phone, unless today's flight has gone and it is about a later one.
   const status = (
-    <div className={`space-y-4 empty:hidden ${todayHasGone(live) ? "order-first" : ""}`}>
+    <div className={`space-y-4 empty:hidden ${todayHasGone(live) ? "-order-1" : ""}`}>
       <LiveStatus live={live} covered={coveredEntry(live, flight.direction, airborne, position)} />
       <PlaneBar track={track} due={arrivalNow(live, flight.direction, position) === "due"} />
       {showIncoming && (
@@ -135,11 +136,12 @@ export function FlightDetails({ flight, onPick }: Props) {
   )
 
   return (
-    <div className="flex flex-col gap-4 @5xl:grid @5xl:grid-cols-[3fr_2fr] @5xl:grid-rows-[auto_1fr] @5xl:items-start @5xl:gap-x-6">
+    <div className="flex flex-col gap-4 @5xl:grid @5xl:grid-cols-[3fr_2fr] @5xl:grid-rows-[auto_auto_1fr] @5xl:items-start @5xl:gap-x-6">
+      <div className="-order-2 space-y-2 @5xl:col-start-1">{children}</div>
       <div className="@5xl:col-start-1">{outlook}</div>
 
-      {/* "contents" on a phone, so these can be ordered around the box above. */}
-      <div className="contents @5xl:col-start-2 @5xl:row-span-2 @5xl:row-start-1 @5xl:flex @5xl:flex-col @5xl:gap-4">
+      {/* "contents" on a phone, so these can be ordered around the boxes on the left. */}
+      <div className="contents @5xl:col-start-2 @5xl:row-span-3 @5xl:row-start-1 @5xl:flex @5xl:flex-col @5xl:gap-4">
         {status}
 
         {callsign && unsure(live, track) && (
@@ -191,7 +193,7 @@ export function FlightDetails({ flight, onPick }: Props) {
               flights.
             </p>
             {/* The third box is a little wider, so "13 min late" stays on one line. */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_1.25fr_1fr]">
+            <div className="grid gap-3 min-[20rem]:grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr_1fr]">
               <Stat label={`15+ min late (${stats.late15} of ${stats.counted})`}>
                 {percent(stats.late15, stats.counted)}
               </Stat>
@@ -213,7 +215,9 @@ export function FlightDetails({ flight, onPick }: Props) {
             <p className="mb-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">
               Minutes late, last {stats.recent.length} {flight.direction}s
             </p>
-            <ol className="flex gap-1">
+            {/* If 14 days don't fit, this scrolls. "reverse" makes it start at the newest. */}
+            <div className="flex flex-row-reverse overflow-x-auto">
+            <ol className="flex grow gap-1">
               {stats.recent.map((r, index) => {
                 const early = r.minutes < 0
                 const bar = (
@@ -228,7 +232,7 @@ export function FlightDetails({ flight, onPick }: Props) {
                 return (
                   <li
                     key={index}
-                    className="flex min-w-0 flex-1 flex-col text-center font-mono text-xs"
+                    className="flex flex-1 flex-col text-center font-mono text-xs"
                     aria-label={`${r.date}: ${early ? `${-r.minutes} minutes early` : `${r.minutes} minutes late`}`}
                   >
                     <div className="flex flex-col justify-end border-b border-muted-foreground" style={{ height: above }}>
@@ -246,6 +250,7 @@ export function FlightDetails({ flight, onPick }: Props) {
                 )
               })}
             </ol>
+            </div>
             <p className="mt-2 text-sm text-muted-foreground">
               Above the line is late, below it is early. The bottom row is the day of the month. Green: under 15 min. Amber: 15
               to 29. Red: 30 or more.

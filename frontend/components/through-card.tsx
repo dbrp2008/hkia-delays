@@ -35,7 +35,7 @@ export function ThroughCard({ through, flights, onPick }: Props) {
           <Route stops={[...through.from, HONG_KONG, ...through.to]} />
         </div>
 
-        <div className="space-y-2">
+        <FlightDetails flight={flight} onPick={onPick}>
           <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">Which part are you on?</p>
           <div className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-muted/50 p-1 dark:bg-black/40">
             {flights.map((part, index) => (
@@ -43,7 +43,7 @@ export function ThroughCard({ through, flights, onPick }: Props) {
                 key={part.direction}
                 variant="ghost"
                 aria-pressed={index === picked}
-                className="h-auto min-h-10 text-left whitespace-normal aria-pressed:bg-muted aria-pressed:text-amber-text"
+                className="h-auto min-h-10 shrink text-left whitespace-normal aria-pressed:bg-muted aria-pressed:text-amber-text"
                 onClick={() => setPicked(index)}
               >
                 {part.direction === "arrival"
@@ -56,10 +56,7 @@ export function ThroughCard({ through, flights, onPick }: Props) {
             The two parts have separate delay records. Check with the airline whether passengers stay on the same
             plane.
           </p>
-        </div>
-
-        {/* The key starts the live lookups afresh when the other part is picked. */}
-        <FlightDetails key={flight.direction} flight={flight} onPick={onPick} />
+        </FlightDetails>
       </CardContent>
     </Card>
   )

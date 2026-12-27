@@ -67,7 +67,7 @@ export default function Page() {
         <div className="font-mono text-sm font-bold tracking-[0.2em]">
           <span className="mr-2 rounded bg-amber px-2 py-1 text-black">HKG</span>DELAY BOARD
         </div>
-        <nav className="flex gap-1">
+        <nav className="flex flex-wrap gap-1">
           {(["search", "rankings"] as const).map((name) => (
             <Button
               key={name}
@@ -177,7 +177,7 @@ export default function Page() {
                 Still updating: {summary.pending} flights have no final time yet, so late ones may be missing.
               </p>
             )}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid gap-3 min-[20rem]:grid-cols-2 sm:grid-cols-4">
               <Stat label="flights counted">
                 <Flap text={String(summary.counted)} />
               </Stat>
