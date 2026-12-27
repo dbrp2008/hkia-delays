@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react"
 
+import { Flaps, useIdleFlips } from "@/components/flaps"
 import { FlightCard, type Flight } from "@/components/flight-card"
 import { Rankings } from "@/components/rankings"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { ThroughCard, type Through } from "@/components/through-card"
-import { Flap, Stat } from "@/components/stat"
+import { Stat } from "@/components/stat"
 import { WarningBanner } from "@/components/warning-banner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -29,6 +30,7 @@ export default function Page() {
   const [text, setText] = useState("")
   const [search, setSearch] = useState<Search>({ state: "idle" })
   const [summary, setSummary] = useState<Summary | null>(null)
+  useIdleFlips()
 
   useEffect(() => {
     fetch("/api/summary")
@@ -178,18 +180,18 @@ export default function Page() {
               </p>
             )}
             <div className="grid gap-3 min-[20rem]:grid-cols-2 sm:grid-cols-4">
-              <Stat label="flights counted">
-                <Flap text={String(summary.counted)} />
-              </Stat>
-              <Stat label="15+ minutes late">
-                <Flap text={percent(summary.late15, summary.counted)} />
-              </Stat>
-              <Stat label="30+ minutes late">
-                <Flap text={percent(summary.late30, summary.counted)} />
-              </Stat>
-              <Stat label="cancelled">
-                <Flap text={String(summary.cancelled)} />
-              </Stat>
+              {[
+                ["flights counted", String(summary.counted)],
+                ["15+ minutes late", percent(summary.late15, summary.counted)],
+                ["30+ minutes late", percent(summary.late30, summary.counted)],
+                ["cancelled", String(summary.cancelled)],
+              ].map(([label, figure], index) => (
+                <div key={label} data-flip>
+                  <Stat label={label}>
+                    <Flaps text={figure} delay={index * 150} className="flap-figure" />
+                  </Stat>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>

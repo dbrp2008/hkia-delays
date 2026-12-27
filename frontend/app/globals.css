@@ -58,11 +58,7 @@
     /* Accent colours used for text need to be darker on a light page. */
     --amber-text: #8a5700;
     --late-text: #c22626;
-    /* Rankings: strongest at rank 1, lighter further down. */
-    --red-strong: #c11212;
-    --red-light: #ffd4d4;
     --green-strong: #08783a;
-    --green-light: #c9f0d9;
     --background: #f5f6f8;
     --foreground: oklch(0.145 0 0);
     --card: #ffffff;
@@ -101,10 +97,7 @@
     color-scheme: dark;
     --amber-text: #ffc22e;
     --late-text: #ff6b6b;
-    --red-strong: #ff4545;
-    --red-light: #ffc4c4;
     --green-strong: #22d86e;
-    --green-light: #c2f5d8;
     --background: #080b10;
     --foreground: oklch(0.985 0 0);
     --card: #111722;
@@ -149,28 +142,38 @@
     @apply font-sans;
     }
 }
-/* Ranking shades: coloured text on the dark page. On the light page pale text is hard
-   to see, so the text stays strong and a soft tint behind it fades instead. */
-.rank-value { color: var(--shade); }
-html:not(.dark) .rank-value {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 6px;
-  color: var(--ink);
-  background: var(--tint);
+/* A split-flap tile: two halves with a hinge line across the middle. Dark in both
+   themes, as real boards are. The size classes can go on anything around a tile. */
+.flap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--flap-w, 18px);
+  height: var(--flap-h, 28px);
+  border-radius: 4px;
+  font: 700 var(--flap-s, 15px) / 1 var(--font-mono);
+  color: var(--flap-ink, #f4f4f4);
+  white-space: pre;
+  background: linear-gradient(var(--flap-top, #242a35) 0 49%, var(--flap-hinge, #05070a) 49% 52%, var(--flap-bottom, #161b24) 52% 100%);
+  box-shadow: 0 1px 0 #000, inset 0 1px 0 #ffffff14;
 }
+.flap-small { --flap-w: 19px; --flap-h: 30px; --flap-s: 16px; }
+.flap-figure { --flap-w: 24px; --flap-h: 40px; --flap-s: 24px; --flap-top: #07090d; --flap-hinge: #39414f; --flap-bottom: #000; }
+@media (min-width: 48rem) { .flap-figure { --flap-w: 30px; --flap-h: 46px; --flap-s: 30px; } }
+/* The top three of each ranking. These grow with the page. */
+.flap-number { --flap-w: clamp(22px, 2.4cqw, 34px); --flap-h: calc(var(--flap-w) * 1.55); --flap-s: calc(var(--flap-w) * 0.95); }
+.flap-big { --flap-w: clamp(40px, 4.6cqw, 66px); --flap-h: calc(var(--flap-w) * 1.5); --flap-s: calc(var(--flap-w) * 0.9); }
+.flap-long { --flap-w: clamp(26px, 3cqw, 46px); --flap-h: calc(var(--flap-w) * 1.6); --flap-s: calc(var(--flap-w) * 0.95); }
 
 /* Used for a moment by the light/dark button. */
 .theme-switching * { transition: none !important; }
 
 /* Departure-board motion. Switched off for people who ask for less movement. */
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
-@keyframes flip { from { transform: rotateX(90deg); } }
 @keyframes grow-up { from { transform: scaleY(0); } }
 .rise { animation: rise 0.45s ease-out backwards; }
-.flap { animation: flip 0.5s ease-out backwards; }
 .grow-up { transform-origin: bottom; animation: grow-up 0.6s ease-out backwards; }
 .grow-down { transform-origin: top; animation: grow-up 0.6s ease-out backwards; }
 @media (prefers-reduced-motion: reduce) {
-  .rise, .flap, .grow-up, .grow-down { animation: none; }
+  .rise, .grow-up, .grow-down { animation: none; }
 }

@@ -1,6 +1,7 @@
-// The most and least delayed flights, with filters.
+// The most and least delayed flights, shown as departure boards, with filters.
 import { useEffect, useState } from "react"
 
+import { Flaps } from "@/components/flaps"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { duration } from "@/lib/duration"
@@ -69,10 +70,8 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
             </p>
             {data.ranked > 0 && (
               <>
-                <div className="grid items-start gap-4 @min-[72rem]:grid-cols-2">
-                  <Table tone="red" title="Most delayed" rows={data.worst} place={place} sort={choice.sort} onPick={onPick} />
-                  <Table tone="green" title="Least delayed" rows={data.best} place={place} sort={choice.sort} onPick={onPick} />
-                </div>
+                <Board tone="red" title="Most delayed" rows={data.worst} place={place} sort={choice.sort} onPick={onPick} />
+                <Board tone="green" title="Least delayed" rows={data.best} place={place} sort={choice.sort} onPick={onPick} />
               </>
             )}
           </>
@@ -82,107 +81,138 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
   )
 }
 
-// The two delay figures. The one being sorted by is shown first, since people read left to right.
-const COLUMNS = {
-  share: {
-    heading: "30+ late",
-    width: "w-19",
-    cell: (row: Row) => `${Math.round((row.late30 / row.counted) * 100)}%`,
+// A delay in as few tiles as will say it: "53.5M", "1H 16M".
+function short(minutes: number) {
+  if (Number(minutes.toFixed(1)) < 60) return `${minutes.toFixed(1)}M`
+  const whole = Math.round(minutes)
+  return `${Math.floor(whole / 60)}H ${String(whole % 60).padStart(2, "0")}M`
+}
+
+// The delay figures: "tiles" is what the flaps show, "said" is for screen readers.
+const FIGURES = {
+  late30: {
+    heading: "30+ minutes late",
+    label: "30+ late",
+    tiles: (row: Row) => `${Math.round((row.late30 / row.counted) * 100)}%`,
+    said: (row: Row) => `${Math.round((row.late30 / row.counted) * 100)}%`,
   },
   // Used for Least delayed: many flights are never 30+ late, so 30+ can't separate them.
-  early: {
-    heading: "15+ late",
-    width: "w-19",
-    cell: (row: Row) => `${((row.late15 / row.counted) * 100).toFixed(1)}%`,
+  late15: {
+    heading: "15+ minutes late",
+    label: "15+ late",
+    tiles: (row: Row) => `${((row.late15 / row.counted) * 100).toFixed(1)}%`,
+    said: (row: Row) => `${((row.late15 / row.counted) * 100).toFixed(1)}%`,
   },
   average: {
-    heading: "Average",
-    width: "w-26",
-    cell: (row: Row) => duration(row.average, 1),
+    heading: "Average delay",
+    label: "Average",
+    tiles: (row: Row) => short(row.average),
+    said: (row: Row) => duration(row.average, 1),
   },
 }
 
-// Strongest colour for rank 1, getting lighter down the table. Neither end is white.
+// Strongest colour for rank 1, getting lighter down the list. Neither end is white.
+// Flaps are dark in both themes, so these are too.
 const SHADES = {
-  red: ["var(--red-strong)", "var(--red-light)"],
-  green: ["var(--green-strong)", "var(--green-light)"],
+  red: ["#ff4545", "#ffc4c4"],
+  green: ["#22d86e", "#c2f5d8"],
 }
+
+// The colour of the letters on a set of flaps.
+const ink = (colour: string) => ({ "--flap-ink": colour }) as React.CSSProperties
 
 function shade(tone: keyof typeof SHADES, rank: number, total: number) {
   const [strong, light] = SHADES[tone]
   const towardsLight = total > 1 ? Math.round((rank / (total - 1)) * 100) : 0
-  return {
-    "--shade": `color-mix(in srgb, ${light} ${towardsLight}%, ${strong})`,
-    // Light mode keeps the text strong and fades a soft tint behind it instead.
-    "--ink": strong,
-    "--tint": `color-mix(in srgb, ${strong} ${Math.round(22 - towardsLight * 0.2)}%, transparent)`,
-  } as React.CSSProperties
+  return ink(`color-mix(in srgb, ${light} ${towardsLight}%, ${strong})`)
 }
 
-type TableProps = { tone: keyof typeof SHADES; title: string; rows: Row[]; place: string; sort: string; onPick: (flight: string) => void }
+const HEADING = "font-mono text-xs font-bold tracking-[0.15em] text-muted-foreground uppercase"
+const PICKABLE = "cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-amber"
 
-function Table({ tone, title, rows, place, sort, onPick }: TableProps) {
-  const share = tone === "green" ? COLUMNS.early : COLUMNS.share
-  const columns = sort === "average" ? [COLUMNS.average, COLUMNS.share] : [share, COLUMNS.average]
+type BoardProps = { tone: keyof typeof SHADES; title: string; rows: Row[]; place: string; sort: string; onPick: (flight: string) => void }
+
+// Three big cards for the top three, then the rest as lines, in two columns if there's room.
+function Board({ tone, title, rows, place, sort, onPick }: BoardProps) {
+  // The big figure is the one the list is sorted by. The other one is shown smaller.
+  const main = FIGURES[sort === "average" ? "average" : tone === "green" ? "late15" : "late30"]
+  const other = FIGURES[sort === "average" ? "late30" : "average"]
+  const said = (row: Row) =>
+    `${row.flight_no} ${place.toLowerCase()} ${row.place}. ${main.heading}: ${main.said(row)}. ` +
+    `${other.heading}: ${other.said(row)}. ${row.counted} flights.`
+  // Lines are padded to the same number of tiles, so that they line up.
+  const numberTiles = Math.max(...rows.map((row) => row.flight_no.length))
+  const figureTiles = Math.max(...rows.map((row) => main.tiles(row).length))
 
   return (
-    <Card className="rise min-w-0">
+    <Card className="rise">
       <CardContent>
-        <h2 className="mb-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">{title}</h2>
-        <div className="overflow-x-auto">
-          {/* Set widths, so that the two tables line up whatever their city names are. */}
-          <table className="w-full min-w-[31rem] table-fixed font-mono text-sm">
-            <colgroup>
-              <col className="w-21" />
-              <col />
-              {columns.map((column) => (
-                <col key={column.heading} className={column.width} />
-              ))}
-              <col className="w-17" />
-            </colgroup>
-            <thead className="text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="py-2 text-left">Flight</th>
-                <th scope="col" className="px-2 text-left">{place}</th>
-                {columns.map((column) => (
-                  <th key={column.heading} scope="col" className="px-2 text-right">
-                    {column.heading}
-                  </th>
-                ))}
-                <th scope="col" className="text-right">Flights</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, rank) => (
-                <tr key={row.flight_no} className="h-11 border-t border-border">
-                  <th scope="row" className="py-1 text-left whitespace-nowrap">
-                    <button
-                      type="button"
-                      className="min-h-9 cursor-pointer font-bold text-amber-text underline-offset-4 hover:underline"
-                      onClick={() => onPick(row.flight_no)}
-                    >
-                      {row.flight_no}
-                    </button>
-                  </th>
-                  <td className="px-2 leading-5">{row.place}</td>
-                  {columns.map((column, position) => (
-                    <td key={column.heading} className="px-2 text-right whitespace-nowrap">
-                      {/* Only the figure being sorted by (the first one) is coloured. */}
-                      {position === 0 ? (
-                        <span className="rank-value" style={shade(tone, rank, rows.length)}>
-                          {column.cell(row)}
-                        </span>
-                      ) : (
-                        column.cell(row)
-                      )}
-                    </td>
-                  ))}
-                  <td className="text-right">{row.counted}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <h2 className="font-mono text-sm font-bold tracking-[0.25em] text-amber-text uppercase">{title}</h2>
+          <span className={HEADING}>{main.heading}</span>
         </div>
+
+        <ol className="grid gap-3.5 @min-[44rem]:grid-cols-3">
+          {rows.slice(0, 3).map((row, rank) => (
+            <li key={row.flight_no} className="flex min-w-0">
+              <button
+                type="button"
+                data-flip
+                aria-label={said(row)}
+                onClick={() => onPick(row.flight_no)}
+                className={`flex w-full flex-col items-start gap-3 rounded-xl border border-border bg-muted/40 p-4 transition-colors hover:border-amber ${PICKABLE}`}
+              >
+                <span className={HEADING}>No. {rank + 1}</span>
+                <Flaps text={row.flight_no} delay={rank * 200} className="flap-number" style={ink("var(--color-amber)")} />
+                <span className="font-mono uppercase">{row.place}</span>
+                <Flaps
+                  text={main.tiles(row)}
+                  delay={rank * 200 + 300}
+                  // "1H 16M" needs narrower tiles than "71%" to fit the card.
+                  className={main.tiles(row).length > 4 ? "flap-long" : "flap-big"}
+                  style={shade(tone, rank, rows.length)}
+                />
+                <span className="mt-auto flex w-full flex-wrap justify-between gap-2.5 border-t-2 border-dashed border-border pt-3">
+                  <span className="flex flex-col items-start gap-1.5">
+                    <span className={HEADING}>{other.label}</span>
+                    <Flaps text={other.tiles(row)} delay={rank * 200 + 500} className="flap-small" />
+                  </span>
+                  <span className="flex flex-col items-end gap-1.5">
+                    <span className={HEADING}>Flights</span>
+                    <Flaps text={String(row.counted)} delay={rank * 200 + 600} className="flap-small" />
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+
+        <ol start={4} className="mt-3.5 grid gap-x-7 @min-[58rem]:grid-flow-col @min-[58rem]:grid-cols-2 @min-[58rem]:grid-rows-4">
+          {rows.slice(3).map((row, index) => (
+            <li key={row.flight_no} className="min-w-0 border-t border-border">
+              <button
+                type="button"
+                data-flip
+                aria-label={said(row)}
+                onClick={() => onPick(row.flight_no)}
+                className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 py-1.5 hover:bg-muted/50 ${PICKABLE}`}
+              >
+                <span className="w-6 font-mono text-muted-foreground">{index + 4}</span>
+                <Flaps text={row.flight_no.padEnd(numberTiles)} delay={500 + index * 70} style={ink("var(--color-amber)")} />
+                {/* On a narrow screen the city goes on its own line, under the flaps. */}
+                <span className="order-last w-full pl-9 font-mono text-sm uppercase @min-[34rem]:order-none @min-[34rem]:w-auto @min-[34rem]:flex-1 @min-[34rem]:pl-0">
+                  {row.place}
+                </span>
+                <Flaps
+                  text={main.tiles(row).padStart(figureTiles)}
+                  delay={700 + index * 70}
+                  className="ml-auto"
+                  style={shade(tone, index + 3, rows.length)}
+                />
+              </button>
+            </li>
+          ))}
+        </ol>
       </CardContent>
     </Card>
   )
