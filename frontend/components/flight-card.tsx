@@ -1,6 +1,6 @@
 // Everything shown for one flight in one direction.
-// On a wide screen: the flight and today's news on the left, its past record on
-// the right. Both sides always have something in them, so neither is left bare.
+// On a wide screen it is laid out in full-width rows. Boxes that share a row are
+// stretched to the same height, so no corner is left bare, whatever a flight has.
 import { arrivalNow, Chance, coveredEntry, todayHasGone, unsure } from "@/components/chance"
 import { FlownOutBox, type FlownOut } from "@/components/flown-out"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
@@ -120,9 +120,12 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
       position={position}
     />
   )
-  // The answer comes first on a phone, unless today's flight has gone and it is about a later one.
-  const status = (
-    <div className={`space-y-4 empty:hidden ${todayHasGone(live) ? "-order-1" : ""}`}>
+  // Today's news. The answer comes first on a phone, unless today's flight has gone
+  // and it is about a later one. Left empty, this takes no room in its row.
+  const today = (
+    <div
+      className={`flex min-w-0 flex-col gap-4 empty:hidden @5xl:flex-1 [&>*:last-child]:flex-1 ${todayHasGone(live) ? "-order-1" : ""}`}
+    >
       <LiveStatus live={live} covered={coveredEntry(live, flight.direction, airborne, position)} />
       <PlaneBar track={track} due={arrivalNow(live, flight.direction, position) === "due"} />
       {showIncoming && (
@@ -133,133 +136,137 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
           note={`This is ${flight.incoming!.flight_no}, the likely incoming flight.`}
         />
       )}
+      {callsign && unsure(live, track) && (
+        <p className="text-sm text-muted-foreground">
+          Need to be sure?{" "}
+          <a
+            className="font-bold text-foreground underline underline-offset-4"
+            href={`https://www.flightaware.com/live/flight/${callsign}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Check {flight.flight_no} on FlightAware
+          </a>
+          , a separate flight tracker.
+        </p>
+      )}
     </div>
   )
 
   return (
-    <div className="grid gap-4 @5xl:grid-cols-2 @5xl:items-start @5xl:gap-x-6">
-      {/* Today. The "order" numbers only move things up within this column. */}
-      <div className="flex min-w-0 flex-col gap-4">
-        <div className="-order-2 space-y-2">{children}</div>
-        {outlook}
-        {status}
+    <div className="flex flex-col gap-4">
+      {/* "contents" on a phone: the rows dissolve into one column, in this order. */}
+      <div className="contents @5xl:flex @5xl:gap-6">
+        <div className="-order-2 min-w-0 space-y-2 @5xl:flex-1">{children}</div>
+        <div className="min-w-0 @5xl:flex-1 [&>*]:h-full">{outlook}</div>
+      </div>
 
-        {callsign && unsure(live, track) && (
-          <p className="text-sm text-muted-foreground">
-            Need to be sure?{" "}
-            <a
-              className="font-bold text-foreground underline underline-offset-4"
-              href={`https://www.flightaware.com/live/flight/${callsign}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Check {flight.flight_no} on FlightAware
-            </a>
-            , a separate flight tracker.
-          </p>
+      <div className="contents @5xl:flex @5xl:gap-6">
+        {today}
+        {(flight.flown_out || flight.incoming) && (
+          <div className="flex min-w-0 flex-col @5xl:flex-1 [&>*]:flex-1">
+            {flight.flown_out && <FlownOutBox flown={flight.flown_out} back={live} onPick={onPick} />}
+            {flight.incoming && (
+              <IncomingFlight
+                incoming={flight.incoming}
+                departs={flight.scheduled}
+                onPick={onPick}
+                sameNumber={flight.incoming.flight_no === flight.flight_no}
+                live={inbound}
+              />
+            )}
+          </div>
         )}
-
-        {flight.flown_out && <FlownOutBox flown={flight.flown_out} back={live} onPick={onPick} />}
-
-        {flight.incoming && <IncomingFlight
-            incoming={flight.incoming}
-            departs={flight.scheduled}
-            onPick={onPick}
-            sameNumber={flight.incoming.flight_no === flight.flight_no}
-            live={inbound}
-          />}
       </div>
 
       {/* The record */}
-      <div className="min-w-0 space-y-4">
-        {airline ? (
-          <div className="space-y-2">
-            <p className="text-lg font-bold">
-              Only {stats.counted} records, too few to judge this flight.
-            </p>
-            <p>
-              For comparison, all {airline.code} {flight.cargo ? "cargo" : "passenger"} {flight.direction}s were 30+
-              minutes late on {airline.late30} of {airline.counted} flights (
-              {percent(airline.late30, airline.counted)}).
-            </p>
-            <p className="text-sm text-muted-foreground">This is the airline&apos;s figure, not this flight&apos;s.</p>
+      {airline ? (
+        <div className="space-y-2">
+          <p className="text-lg font-bold">
+            Only {stats.counted} records, too few to judge this flight.
+          </p>
+          <p>
+            For comparison, all {airline.code} {flight.cargo ? "cargo" : "passenger"} {flight.direction}s were 30+
+            minutes late on {airline.late30} of {airline.counted} flights (
+            {percent(airline.late30, airline.counted)}).
+          </p>
+          <p className="text-sm text-muted-foreground">This is the airline&apos;s figure, not this flight&apos;s.</p>
+        </div>
+      ) : (
+        <>
+          <p className="text-lg font-bold">
+            {verb} 30+ minutes late on{" "}
+            <span className="text-amber-text">
+              {stats.late30} of its last {stats.counted}
+            </span>{" "}
+            flights.
+          </p>
+          {/* The third box is a little wider, so "13 min late" stays on one line. */}
+          <div className="grid gap-3 min-[20rem]:grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr_1fr]">
+            <Stat label={`15+ min late (${stats.late15} of ${stats.counted})`}>
+              {percent(stats.late15, stats.counted)}
+            </Stat>
+            <Stat label={`30+ min late (${stats.late30} of ${stats.counted})`}>
+              {percent(stats.late30, stats.counted)}
+            </Stat>
+            <Stat label="typical (median)">
+              <span className="text-xl">{typical(stats.median)}</span>
+            </Stat>
+            <Stat label="cancelled, not counted above">{stats.cancelled}</Stat>
           </div>
-        ) : (
-          <>
-            <p className="text-lg font-bold">
-              {verb} 30+ minutes late on{" "}
-              <span className="text-amber-text">
-                {stats.late30} of its last {stats.counted}
-              </span>{" "}
-              flights.
-            </p>
-            {/* The third box is a little wider, so "13 min late" stays on one line. */}
-            <div className="grid gap-3 min-[20rem]:grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr_1fr] @5xl:grid-cols-2">
-              <Stat label={`15+ min late (${stats.late15} of ${stats.counted})`}>
-                {percent(stats.late15, stats.counted)}
-              </Stat>
-              <Stat label={`30+ min late (${stats.late30} of ${stats.counted})`}>
-                {percent(stats.late30, stats.counted)}
-              </Stat>
-              <Stat label="typical (median)">
-                <span className="text-xl">{typical(stats.median)}</span>
-              </Stat>
-              <Stat label="cancelled, not counted above">{stats.cancelled}</Stat>
-            </div>
-          </>
-        )}
+        </>
+      )}
 
-        {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
+      {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
 
-        {stats.recent.length > 0 && (
-          <div>
-            <p className="mb-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">
-              Minutes late, last {stats.recent.length} {flight.direction}s
-            </p>
-            {/* If 14 days don't fit, this scrolls. "reverse" makes it start at the newest. */}
-            <div className="flex flex-row-reverse overflow-x-auto">
-              <ol className="flex grow gap-1">
-                {stats.recent.map((r, index) => {
-                  const early = r.minutes < 0
-                  const bar = (
-                    <span
-                      className={`${early ? "grow-down rounded-b" : "grow-up rounded-t"} ${colour(r.minutes)}`}
-                      style={{
-                        height: Math.max(3, Math.abs(r.minutes) * pixelsPerMinute),
-                        animationDelay: `${index * 50}ms`,
-                      }}
-                    />
-                  )
-                  return (
-                    <li
-                      key={index}
-                      className="flex flex-1 flex-col text-center font-mono text-xs"
-                      aria-label={`${r.date}: ${early ? `${-r.minutes} minutes early` : `${r.minutes} minutes late`}`}
-                    >
-                      <div className="flex flex-col justify-end border-b border-muted-foreground" style={{ height: above }}>
-                        {!early && <span className="mb-1">{r.minutes}</span>}
-                        {!early && bar}
-                      </div>
-                      <div className="flex flex-col" style={{ height: below }}>
-                        {early && bar}
-                        {early && <span className="mt-1">{r.minutes}</span>}
-                      </div>
-                      <span className="mt-1 border-t border-border pt-1 text-muted-foreground">
-                        {Number(r.date.slice(8))}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ol>
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Above the line is late, below it is early. The bottom row is the day of the month. Green: under 15 min. Amber: 15
-              to 29. Red: 30 or more.
-              {departure && ' "Departure time" may mean leaving the gate or taking off.'}
-            </p>
+      {stats.recent.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">
+            Minutes late, last {stats.recent.length} {flight.direction}s
+          </p>
+          {/* If 14 days don't fit, this scrolls. "reverse" makes it start at the newest. */}
+          <div className="flex flex-row-reverse overflow-x-auto">
+            <ol className="flex grow gap-1">
+              {stats.recent.map((r, index) => {
+                const early = r.minutes < 0
+                const bar = (
+                  <span
+                    className={`${early ? "grow-down rounded-b" : "grow-up rounded-t"} ${colour(r.minutes)}`}
+                    style={{
+                      height: Math.max(3, Math.abs(r.minutes) * pixelsPerMinute),
+                      animationDelay: `${index * 50}ms`,
+                    }}
+                  />
+                )
+                return (
+                  <li
+                    key={index}
+                    className="flex flex-1 flex-col text-center font-mono text-xs"
+                    aria-label={`${r.date}: ${early ? `${-r.minutes} minutes early` : `${r.minutes} minutes late`}`}
+                  >
+                    <div className="flex flex-col justify-end border-b border-muted-foreground" style={{ height: above }}>
+                      {!early && <span className="mb-1">{r.minutes}</span>}
+                      {!early && bar}
+                    </div>
+                    <div className="flex flex-col" style={{ height: below }}>
+                      {early && bar}
+                      {early && <span className="mt-1">{r.minutes}</span>}
+                    </div>
+                    <span className="mt-1 border-t border-border pt-1 text-muted-foreground">
+                      {Number(r.date.slice(8))}
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
           </div>
-        )}
-      </div>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Above the line is late, below it is early. The bottom row is the day of the month. Green: under 15 min. Amber: 15
+            to 29. Red: 30 or more.
+            {departure && ' "Departure time" may mean leaving the gate or taking off.'}
+          </p>
+        </div>
+      )}
     </div>
   )
 }
