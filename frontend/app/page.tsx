@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 import { FlightCard, type Flight } from "@/components/flight-card"
 import { Rankings } from "@/components/rankings"
 import { ThemeToggle } from "@/components/theme-toggle"
-import { ThroughHeading, type Through } from "@/components/through-heading"
+import { ThroughCard, type Through } from "@/components/through-card"
 import { Flap, Stat } from "@/components/stat"
 import { WarningBanner } from "@/components/warning-banner"
 import { Button } from "@/components/ui/button"
@@ -61,7 +61,8 @@ export default function Page() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-5 py-8">
+    // 80% of the screen on a big one, all of it on a small one. Text sizes don't change.
+    <main className="@container mx-auto w-[max(calc(80vw+2.5rem),48rem)] max-w-full px-5 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="font-mono text-sm font-bold tracking-[0.2em]">
           <span className="mr-2 rounded bg-amber px-2 py-1 text-black">HKG</span>DELAY BOARD
@@ -90,11 +91,11 @@ export default function Page() {
 
       <div hidden={view !== "search"}>
       <h1 className="mt-10 text-4xl leading-tight font-bold sm:text-6xl">
-        Is your Hong Kong flight
-        <br />
-        <span className="text-amber-text">usually late?</span>
+        Will my flight <span className="whitespace-nowrap text-amber-text">be delayed?</span>
       </h1>
-      <p className="mt-2 text-muted-foreground">Departures and arrivals at HKG, based on the last 3 months.</p>
+      <p className="mt-2 text-muted-foreground">
+        See the chance, based on 3 months of flights to and from Hong Kong.
+      </p>
 
       <form
         className="mt-6 flex flex-wrap gap-3"
@@ -149,11 +150,20 @@ export default function Page() {
           </Card>
         )}
         {search.state === "found" &&
-          search.through.map((through) => <ThroughHeading key={String(through.cargo)} through={through} />)}
-        {search.state === "found" &&
-          search.flights.map((flight) => (
-            <FlightCard key={`${flight.direction}-${flight.cargo}-${flight.flight_no}`} flight={flight} onPick={open} />
+          search.through.map((through) => (
+            <ThroughCard
+              key={`${through.cargo}-${through.flight_no}`}
+              through={through}
+              flights={search.flights.filter((flight) => flight.cargo === through.cargo)}
+              onPick={open}
+            />
           ))}
+        {search.state === "found" &&
+          search.flights
+            .filter((flight) => !search.through.some((through) => through.cargo === flight.cargo))
+            .map((flight) => (
+              <FlightCard key={`${flight.direction}-${flight.cargo}-${flight.flight_no}`} flight={flight} onPick={open} />
+            ))}
       </div>
 
       {summary && (

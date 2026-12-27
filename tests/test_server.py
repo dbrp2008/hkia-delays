@@ -58,6 +58,11 @@ class FlightEndpointTest(unittest.TestCase):
         self.assertEqual(reply["through"][0]["flight_no"], "XX 101")
         self.assertEqual([r["leg"] for r in reply["results"]], [1, 2])
 
+    def test_stops_are_in_the_order_flown(self):
+        rows = [{**row(1, 0), "places": ["BKK", "DXB"]}]
+        stops = self.get("/api/flight?number=XX101", rows).get_json()["results"][0]["stops"]
+        self.assertEqual([stop[-4:-1] for stop in stops], ["BKK", "DXB"])
+
     def test_codeshare_says_where_it_was_redirected_from(self):
         codeshare = self.get("/api/flight?number=YY999", [row(1, 0)]).get_json()["results"][0]
         self.assertEqual((codeshare["flight_no"], codeshare["redirected_from"]), ("XX 101", "YY 999"))

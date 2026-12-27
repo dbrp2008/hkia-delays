@@ -69,8 +69,10 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
             </p>
             {data.ranked > 0 && (
               <>
-                <Table tone="red" title="Most delayed" rows={data.worst} place={place} sort={choice.sort} onPick={onPick} />
-                <Table tone="green" title="Least delayed" rows={data.best} place={place} sort={choice.sort} onPick={onPick} />
+                <div className="grid items-start gap-4 @min-[72rem]:grid-cols-2">
+                  <Table tone="red" title="Most delayed" rows={data.worst} place={place} sort={choice.sort} onPick={onPick} />
+                  <Table tone="green" title="Least delayed" rows={data.best} place={place} sort={choice.sort} onPick={onPick} />
+                </div>
               </>
             )}
           </>
@@ -84,15 +86,18 @@ export function Rankings({ onPick }: { onPick: (flight: string) => void }) {
 const COLUMNS = {
   share: {
     heading: "30+ late",
+    width: "w-19",
     cell: (row: Row) => `${Math.round((row.late30 / row.counted) * 100)}%`,
   },
   // Used for Least delayed: many flights are never 30+ late, so 30+ can't separate them.
   early: {
     heading: "15+ late",
+    width: "w-19",
     cell: (row: Row) => `${((row.late15 / row.counted) * 100).toFixed(1)}%`,
   },
   average: {
     heading: "Average",
+    width: "w-26",
     cell: (row: Row) => duration(row.average, 1),
   },
 }
@@ -121,11 +126,20 @@ function Table({ tone, title, rows, place, sort, onPick }: TableProps) {
   const columns = sort === "average" ? [COLUMNS.average, COLUMNS.share] : [share, COLUMNS.average]
 
   return (
-    <Card className="rise">
+    <Card className="rise min-w-0">
       <CardContent>
         <h2 className="mb-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">{title}</h2>
         <div className="overflow-x-auto">
-          <table className="w-full font-mono text-sm">
+          {/* Set widths, so that the two tables line up whatever their city names are. */}
+          <table className="w-full min-w-[31rem] table-fixed font-mono text-sm">
+            <colgroup>
+              <col className="w-21" />
+              <col />
+              {columns.map((column) => (
+                <col key={column.heading} className={column.width} />
+              ))}
+              <col className="w-17" />
+            </colgroup>
             <thead className="text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="py-2 text-left">Flight</th>
@@ -140,7 +154,7 @@ function Table({ tone, title, rows, place, sort, onPick }: TableProps) {
             </thead>
             <tbody>
               {rows.map((row, rank) => (
-                <tr key={row.flight_no} className="border-t border-border">
+                <tr key={row.flight_no} className="h-11 border-t border-border">
                   <th scope="row" className="py-1 text-left whitespace-nowrap">
                     <button
                       type="button"
@@ -150,7 +164,7 @@ function Table({ tone, title, rows, place, sort, onPick }: TableProps) {
                       {row.flight_no}
                     </button>
                   </th>
-                  <td className="px-2">{row.place}</td>
+                  <td className="px-2 leading-5">{row.place}</td>
                   {columns.map((column, position) => (
                     <td key={column.heading} className="px-2 text-right whitespace-nowrap">
                       {/* Only the figure being sorted by (the first one) is coloured. */}

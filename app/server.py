@@ -167,7 +167,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
                 "direction": direction,
                 "cargo": is_cargo,
                 "flight_no": latest["flight_no"],
-                "places": [route(latest["places"], direction, airports)],
+                "stops": [label(code, airports) for code in latest["places"]],   # in the order flown
                 "scheduled": latest["scheduled_time"].strftime("%H:%M"),
                 "stats": summarise(group),
                 "airline": None,

@@ -1,11 +1,12 @@
 // Everything shown for one flight in one direction.
+// On a wide screen: the figures on the left, today's news on the right.
 import { arrivalNow, Chance, coveredEntry, todayHasGone, unsure } from "@/components/chance"
 import { FlownOutBox, type FlownOut } from "@/components/flown-out"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
 import { PlaneBar, useTrack } from "@/components/plane-bar"
+import { HONG_KONG, Route } from "@/components/route"
 import { Stat } from "@/components/stat"
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { duration } from "@/lib/duration"
 
@@ -15,7 +16,7 @@ export type Flight = {
   direction: "departure" | "arrival"
   cargo: boolean
   flight_no: string
-  places: string[]
+  stops: string[] // the other cities, in the order flown
   scheduled: string
   stats: {
     counted: number
@@ -29,7 +30,6 @@ export type Flight = {
   incoming: Incoming | null
   flown_out: FlownOut | null // for returns of Hong Kong airlines
   chance: number // of being 30+ minutes late, going by past records
-  leg?: 1 | 2 // set when the flight carries on under the same number
   redirected_from?: string // the codeshare number that was typed
 }
 
@@ -43,7 +43,44 @@ function typical(minutes: number | null) {
   return `${duration(minutes)} late`
 }
 
-export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight: string) => void }) {
+type Props = { flight: Flight; onPick: (flight: string) => void }
+
+export function FlightName({ flight }: { flight: Flight }) {
+  return (
+    <div>
+      <p className="font-mono text-4xl font-bold text-amber-text">{flight.flight_no}</p>
+      {flight.redirected_from && (
+        <p className="text-sm text-muted-foreground">
+          {flight.redirected_from} is a codeshare on {flight.flight_no}.
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function FlightCard({ flight, onPick }: Props) {
+  const departure = flight.direction === "departure"
+  return (
+    <Card className="rise">
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <FlightName flight={flight} />
+          <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
+            {departure ? "Leaving" : "Arriving in"} Hong Kong
+            {flight.cargo && " · Cargo flight, no passengers"}
+          </p>
+          <Route stops={departure ? [HONG_KONG, ...flight.stops] : [...flight.stops, HONG_KONG]} />
+          <p className="text-muted-foreground">
+            Latest scheduled {flight.direction} {flight.scheduled}.
+          </p>
+        </div>
+        <FlightDetails flight={flight} onPick={onPick} />
+      </CardContent>
+    </Card>
+  )
+}
+
+export function FlightDetails({ flight, onPick }: Props) {
   const { stats, airline } = flight
   const departure = flight.direction === "departure"
   const live = useLive(flight.flight_no, flight.direction, flight.cargo)
@@ -71,7 +108,6 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
 
   const outlook = (
     <Chance
-      key="outlook"
       direction={flight.direction}
       chance={flight.chance}
       fewRecords={airline !== null}
@@ -82,8 +118,9 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
       position={position}
     />
   )
+  // The answer comes first on a phone, unless today's flight has gone and it is about a later one.
   const status = (
-    <div key="status" className="space-y-4 empty:hidden">
+    <div className={`space-y-4 empty:hidden ${todayHasGone(live) ? "order-first" : ""}`}>
       <LiveStatus live={live} covered={coveredEntry(live, flight.direction, airborne, position)} />
       <PlaneBar track={track} due={arrivalNow(live, flight.direction, position) === "due"} />
       {showIncoming && (
@@ -98,28 +135,12 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
   )
 
   return (
-    <Card className="rise">
-      <CardContent className="space-y-4">
-        <div className="flex gap-2">
-          <Badge variant="outline">{departure ? "Departure" : "Arrival"}</Badge>
-          <Badge variant="outline">{flight.cargo ? "Cargo" : "Passenger"}</Badge>
-        </div>
-        <div>
-          <p className="font-mono text-4xl font-bold text-amber-text">{flight.flight_no}</p>
-          {flight.redirected_from && (
-            <p className="text-sm text-muted-foreground">
-              {flight.redirected_from} is a codeshare on {flight.flight_no}.
-            </p>
-          )}
-          <p className="text-muted-foreground">
-            {flight.leg ? `Leg ${flight.leg}: ` : ""}
-            {departure ? (flight.leg ? "Hong Kong to" : "To") : "From"} {flight.places.join(", ")}
-            {flight.leg && !departure ? " to Hong Kong" : ""}. Latest scheduled time {flight.scheduled}.
-          </p>
-        </div>
+    <div className="flex flex-col gap-4 @5xl:grid @5xl:grid-cols-[3fr_2fr] @5xl:grid-rows-[auto_1fr] @5xl:items-start @5xl:gap-x-6">
+      <div className="@5xl:col-start-1">{outlook}</div>
 
-        {/* The answer comes first, unless today's flight has gone and it is about a later one. */}
-        {todayHasGone(live) ? [status, outlook] : [outlook, status]}
+      {/* "contents" on a phone, so these can be ordered around the box above. */}
+      <div className="contents @5xl:col-start-2 @5xl:row-span-2 @5xl:row-start-1 @5xl:flex @5xl:flex-col @5xl:gap-4">
+        {status}
 
         {callsign && unsure(live, track) && (
           <p className="text-sm text-muted-foreground">
@@ -145,7 +166,9 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
             sameNumber={flight.incoming.flight_no === flight.flight_no}
             live={inbound}
           />}
+      </div>
 
+      <div className="space-y-4 @5xl:col-start-1">
         {airline ? (
           <div className="space-y-2">
             <p className="text-lg font-bold">
@@ -167,7 +190,8 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
               </span>{" "}
               flights.
             </p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {/* The third box is a little wider, so "13 min late" stays on one line. */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_1.25fr_1fr]">
               <Stat label={`15+ min late (${stats.late15} of ${stats.counted})`}>
                 {percent(stats.late15, stats.counted)}
               </Stat>
@@ -229,7 +253,7 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
             </p>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }
