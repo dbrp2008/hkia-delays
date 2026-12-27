@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from urllib.request import Request, urlopen
 
 from app.delay import delay_minutes
-from app.flight_number import normalise
+from app.flight_number import normalise, plain
 from collect import FEEDS, HKT, URL
 
 KEEP_SECONDS = 60       # reuse one reply for a minute
@@ -110,7 +110,7 @@ def find(data, number):
                 operator = flight["flight"][0]
                 code = operator.get("airline")
                 found.append({"date": block["date"], "scheduled": flight["time"],
-                              "callsign": code + operator["no"].split()[-1].lstrip("0") if code else "",
+                              "callsign": code + plain(operator["no"]).split()[-1].lstrip("0") if code else "",
                               "places": flight.get("origin") or flight.get("destination") or [],
                               **describe(block["date"], flight["time"], flight.get("status"))})
     return sorted(found, key=lambda f: (f["date"], f["scheduled"]))

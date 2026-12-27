@@ -97,8 +97,8 @@ export function LiveStatus({ live, covered }: { live: Live | "failed" | null; co
       ) : (
         <>
           {live.flights.length === 0 && <p className="mt-2">Not on today&apos;s board.</p>}
-          {entries.map((entry) => (
-            <div key={`${entry.date}-${entry.scheduled}`} className="mt-3">
+          {entries.map((entry, index) => (
+            <div key={`${entry.date}-${entry.scheduled}-${index}`} className="mt-3">
               <p className="text-sm text-muted-foreground">
                 {dayName(entry.date, live.today)}, due {entry.scheduled}
               </p>

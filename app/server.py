@@ -12,7 +12,7 @@ from app.airline_codes import load as load_airline_codes, two_letter
 from app.chance import EDGES, band_chances, base_chance, load as load_chance_bands
 from app.airport_names import label, load as load_airport_names, load_coords, route
 from app.daily import REFRESH_DAYS
-from app.flight_number import normalise
+from app.flight_number import normalise, plain, variants
 from app.incoming import incoming, through
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
@@ -25,19 +25,26 @@ from collect import DAYS_BACK, HKT
 
 SITE = Path(__file__).resolve().parent.parent / "frontend" / "out"
 
+# "IN", not a join: one flight can be saved under "UA878" and "UA878D", and must
+# still be counted once.
 FLIGHT_ROWS = """
     SELECT f.id, f.direction, f.is_cargo, f.service_date, f.scheduled_time,
            f.flight_no, f.airline, f.places, f.delay_minutes, f.cancelled
-    FROM flights f JOIN flight_numbers n ON n.flight_id = f.id
-    WHERE n.number_normalised = :number AND f.service_date >= :since
+    FROM flights f
+    WHERE f.id IN (SELECT flight_id FROM flight_numbers WHERE number_normalised = ANY(:numbers))
+          AND f.service_date >= :since
     ORDER BY f.service_date, f.scheduled_time
 """
 
 
+# The listed number without any letter on the end, so "UA 878D" is "UA 878".
+PLAIN = r"regexp_replace(flight_no, '([0-9])[A-Z]$', '\1')"
+
+
 # greatest() counts an early flight as 0. The FILTER matters: without it, a flight
 # with no time (such as a cancelled one) would also count as 0.
-RANKING_ROWS = """
-    SELECT flight_no,
+RANKING_ROWS = f"""
+    SELECT {PLAIN} AS flight_no,
            count(delay_minutes) AS counted,
            count(*) FILTER (WHERE delay_minutes >= 15) AS late15,
            count(*) FILTER (WHERE delay_minutes >= 30) AS late30,
@@ -46,20 +53,21 @@ RANKING_ROWS = """
            mode() WITHIN GROUP (ORDER BY array_to_string(places, ', ')) AS place
     FROM flights
     WHERE direction = :direction AND is_cargo = :cargo AND service_date >= :since
-    GROUP BY flight_no
+    GROUP BY 1
     HAVING count(delay_minutes) >= :minimum
 """
 
 
 # Flights a mistyped number might have meant: the same airline, or the same digits.
-NEARBY_NUMBERS = """
-    SELECT n.number_normalised AS number, count(*) AS records, max(f.service_date) AS last_flown,
+NEARBY_NUMBERS = r"""
+    SELECT regexp_replace(n.number_normalised, '([0-9])[A-Z]$', '\1') AS number,
+           count(DISTINCT f.id) AS records, max(f.service_date) AS last_flown,
            (array_agg(array_to_string(f.places, ', ') ORDER BY f.direction = 'departure' DESC, f.service_date DESC))[1] AS place,
            (array_agg(f.direction ORDER BY f.direction = 'departure' DESC, f.service_date DESC))[1] AS direction
     FROM flight_numbers n JOIN flights f ON f.id = n.flight_id
     WHERE (n.number_normalised LIKE :start OR n.number_normalised LIKE :end)
           AND f.service_date >= :since
-    GROUP BY n.number_normalised
+    GROUP BY 1
 """
 
 
@@ -72,10 +80,10 @@ AIRLINE_ROWS = """
 
 
 # A return flight and the neighbouring numbers, one of which flew its plane out.
-NEIGHBOUR_ROWS = """
+NEIGHBOUR_ROWS = f"""
     SELECT direction, flight_no, service_date, scheduled_time, places, delay_minutes, cancelled
     FROM flights
-    WHERE flight_no = ANY(:numbers) AND NOT is_cargo AND service_date >= :since
+    WHERE {PLAIN} = ANY(:numbers) AND NOT is_cargo AND service_date >= :since
 """
 
 
@@ -103,6 +111,11 @@ def database_query(sql, **params):
     rows = g.db.run(sql, **params)
     names = [column["name"] for column in g.db.columns]
     return [dict(zip(names, row)) for row in rows]
+
+
+def without_suffixes(rows):
+    """So that "UA 878D" is matched and counted as UA 878."""
+    return [{**row, "flight_no": plain(row["flight_no"])} for row in rows]
 
 
 def create_app(query=database_query, live_feed=None, warnings=None, positions=None):
@@ -141,7 +154,10 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             return jsonify(error="format"), 400
         number = two_letter(number, airline_codes)     # "CPA520" -> "CX520"
 
-        rows = query(FLIGHT_ROWS, number=number, since=since())
+        rows = without_suffixes(query(FLIGHT_ROWS, numbers=variants(number), since=since()))
+        # An "arrival from Hong Kong" is a flight that turned back, not an arrival
+        # anyone would look up.
+        rows = [r for r in rows if r["direction"] != "arrival" or r["places"] != ["HKG"]]
         if not rows:
             airline, digits = split(number)
             known = {r["number"]: r for r in query(
@@ -193,7 +209,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             result["incoming"] = None
             if direction == "departure" and not is_cargo:
                 prefix = latest["flight_no"].split()[0] + " %"
-                others = query(AIRLINE_ROWS, prefix=prefix, since=since())
+                others = without_suffixes(query(AIRLINE_ROWS, prefix=prefix, since=since()))
                 found = incoming(others, latest["flight_no"])
                 if found:
                     found["place"] = route(found.pop("places"), "arrival", airports)
@@ -203,7 +219,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             result["flown_out"] = None
             numbers = candidates(latest["flight_no"])
             if direction == "arrival" and not is_cargo and numbers:
-                found = flown_out(query(NEIGHBOUR_ROWS, numbers=numbers, since=since()),
+                found = flown_out(without_suffixes(query(NEIGHBOUR_ROWS, numbers=numbers, since=since())),
                                   latest["flight_no"], coords)
                 if found:
                     found["place"] = route(found.pop("places"), "departure", airports)

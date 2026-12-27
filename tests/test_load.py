@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime
 
-from app.flight_number import normalise
+from app.flight_number import normalise, plain, variants
 from app.load import COLUMNS, flight_row
 
 
@@ -16,9 +16,15 @@ class NormaliseTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(normalise(text), "CX883")
 
-    def test_codes_with_digits_and_suffixes(self):
+    def test_codes_with_digits(self):
         self.assertEqual(normalise("3V 400"), "3V400")
-        self.assertEqual(normalise("CX 162D"), "CX162D")
+
+    def test_a_letter_on_the_end_is_dropped(self):
+        for text in ("UA 878D", "ua878d", "UA 878"):
+            with self.subTest(text=text):
+                self.assertEqual(normalise(text), "UA878")
+        self.assertEqual(plain("HX 690R"), "HX 690")
+        self.assertIn("UA878D", variants("UA878"))
 
     def test_not_a_flight_number(self):
         for text in ("", "hello", "123", "CX883/884", "CX883 & QF", "2026-12-27"):

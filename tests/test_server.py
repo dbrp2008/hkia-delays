@@ -20,12 +20,12 @@ def row(day, minutes, direction="departure", cancelled=False):
 class FlightEndpointTest(unittest.TestCase):
     def get(self, url, rows, known=(), airline=(), neighbours=()):
         def query(sql, **params):
-            if "number_normalised = :number" in sql:
+            if "number_normalised = ANY" in sql:
                 return rows
             if "n.number_normalised LIKE" in sql:
                 return [{"number": n, "records": 5, "place": "LAX", "direction": "departure",
                          "last_flown": date(2026, 12, 1)} for n in known]
-            if "flight_no = ANY" in sql:              # a return and its neighbours
+            if "= ANY(:numbers) AND NOT is_cargo" in sql:     # a return and its neighbours
                 return list(neighbours)
             if "flight_no LIKE :prefix" in sql:
                 return list(airline)
@@ -57,6 +57,17 @@ class FlightEndpointTest(unittest.TestCase):
         reply = self.get("/api/flight?number=XX101", arrivals + [row(d, 0) for d in range(5)]).get_json()
         self.assertEqual(reply["through"][0]["flight_no"], "XX 101")
         self.assertEqual([r["leg"] for r in reply["results"]], [1, 2])
+
+    def test_a_slipped_flight_counts_as_the_same_flight(self):
+        rows = [row(1, 0), {**row(2, 840), "flight_no": "XX 101D"}]
+        result = self.get("/api/flight?number=XX101D", rows).get_json()["results"][0]
+        self.assertEqual((result["flight_no"], result["stats"]["counted"], result["stats"]["late30"]), ("XX 101", 2, 1))
+        self.assertNotIn("redirected_from", result)
+
+    def test_a_turnback_is_not_shown_as_an_arrival(self):
+        back = {**row(2, 0), "flight_no": "XX 101R", "direction": "arrival", "places": ["HKG"]}
+        results = self.get("/api/flight?number=XX101", [row(1, 0), back]).get_json()["results"]
+        self.assertEqual([r["direction"] for r in results], ["departure"])
 
     def test_stops_are_in_the_order_flown(self):
         rows = [{**row(1, 0), "places": ["BKK", "DXB"]}]
