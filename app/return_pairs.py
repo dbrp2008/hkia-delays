@@ -31,6 +31,10 @@ HONG_KONG_PLANE = re.compile(rb'"r"\s*:\s*"(B-[HKL][A-Z]{2})"')
 SAME_FLIGHT = 6 * 3600      # the same number again within this is the same flight
 LONGEST_STAY = 40 * 3600    # between flying out and starting back
 SURE = 0.75                 # share of sightings that must agree
+# Checked by hand where the days read could not settle it. Shown as "likely".
+# CX 365: a cancellation on 26 December 2026 broke the pattern; on the five days
+# before it, its plane had flown out as CX 364 the evening before.
+BY_HAND = {"CX 365": "CX 364"}
 
 
 class Download(io.RawIOBase):
@@ -153,6 +157,7 @@ def sightings(planes, departures, arrivals):
         for before, after in zip(legs, legs[1:]):
             out, back = number_of(before[0]), number_of(after[0])
             if (out in departures and arrivals.get(back) == departures[out]
+                    and out.split()[0] == back.split()[0]      # a plane doesn't change airline
                     and 0 <= after[1] - before[2] < LONGEST_STAY):
                 seen[back][out] += 1
     return seen
@@ -169,6 +174,16 @@ def decide(seen):
             result["once"][back] = out
         else:
             result["varies"].append(back)
+    return result
+
+
+def add_by_hand(result):
+    """Put BY_HAND in, unless the data has since confirmed a pair by itself."""
+    for back, out in BY_HAND.items():
+        if back not in result["pairs"]:
+            result["once"][back] = out
+            if back in result["varies"]:
+                result["varies"].remove(back)
     return result
 
 
@@ -204,7 +219,7 @@ def main():
         print(f"reading {day}", flush=True)
         read.append(read_day(day))
     departures, arrivals = cities()
-    result = decide(sightings(flights(read), departures, arrivals))
+    result = add_by_hand(decide(sightings(flights(read), departures, arrivals)))
     PAIRS.write_text(json.dumps({
         "source": SOURCE.format(year=days[0][:4]) + " (Open Database License 1.0)",
         "days": days, **result}, indent=1) + "\n", encoding="utf-8")
