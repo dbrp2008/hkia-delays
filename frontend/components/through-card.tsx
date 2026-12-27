@@ -1,13 +1,12 @@
 // One card for a number that lands in Hong Kong and carries on. The whole route
 // is at the top, and a switch picks which of the two flights is shown under it.
-import { useState } from "react"
-
 import { firstPartLanded, runningLate } from "@/components/chance"
 import { FlightDetails, FlightName, type Flight } from "@/components/flight-card"
 import { useLive } from "@/components/live-status"
 import { HONG_KONG, Route } from "@/components/route"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import type { Part } from "@/lib/address"
 
 export type Through = {
   cargo: boolean
@@ -19,14 +18,20 @@ export type Through = {
   returns: boolean // true if it ends where it started
 }
 
-type Props = { through: Through; flights: Flight[]; onPick: (flight: string) => void }
+type Props = {
+  through: Through
+  flights: Flight[] // the arrival, then the departure
+  part: Part // chosen by a tap or by the address, "" for neither
+  onPart: (part: Part) => void
+  onPick: (flight: string) => void
+}
 
-export function ThroughCard({ through, flights, onPick }: Props) {
-  const [tapped, setPicked] = useState<number | null>(null)
+export function ThroughCard({ through, flights, part: chosen, onPart, onPick }: Props) {
   const arrival = useLive(through.flight_no, "arrival", through.cargo)
   const departure = useLive(through.flight_no, "departure", through.cargo)
-  // Open on the arrival, which is flown first, until it has landed. A tap wins.
-  const picked = tapped ?? (firstPartLanded(arrival, departure, through.arrives, through.departs) ? 1 : 0)
+  // Open on the arrival, which is flown first, until it has landed. A choice wins.
+  const landed = firstPartLanded(arrival, departure, through.arrives, through.departs)
+  const picked = chosen ? (chosen === "from" ? 0 : 1) : landed ? 1 : 0
   const flight = flights[picked]
 
   return (
@@ -50,7 +55,7 @@ export function ThroughCard({ through, flights, onPick }: Props) {
                 variant="ghost"
                 aria-pressed={index === picked}
                 className="h-auto min-h-10 shrink text-left whitespace-normal aria-pressed:bg-muted aria-pressed:text-amber-text"
-                onClick={() => setPicked(index)}
+                onClick={() => onPart(part.direction === "arrival" ? "from" : "to")}
               >
                 {part.direction === "arrival"
                   ? `From ${through.from.join(", ")} · due ${through.arrives}`

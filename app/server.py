@@ -323,6 +323,12 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
                                  and not r["cancelled"])
         return jsonify(date=rows[0]["service_date"].isoformat(), **figures)
 
+    # Addresses the page gives itself. All are the same page, which reads them.
+    @app.get("/flight/<path:_number>")
+    @app.get("/rankings")
+    def shared(_number=None):
+        return send_from_directory(SITE, "index.html")
+
     @app.get("/")
     @app.get("/<path:path>")
     def site(path="index.html"):

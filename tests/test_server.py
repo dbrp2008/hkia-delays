@@ -1,6 +1,8 @@
 import os
+import tempfile
 import unittest
 from datetime import date, time, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 try:
@@ -145,6 +147,19 @@ class RankingsEndpointTest(unittest.TestCase):
 
 
 @unittest.skipIf(create_app is None, "Flask not installed")
+class SharedAddressTest(unittest.TestCase):
+    def test_a_flight_address_opens_the_page(self):
+        with tempfile.TemporaryDirectory() as folder:     # stands in for the built page
+            Path(folder, "index.html").write_text("the page", encoding="utf-8")
+            with patch("app.server.SITE", Path(folder)):
+                client = create_app(query=None).test_client()
+                for address in ("/", "/flight/EK383", "/flight/UA821/to", "/rankings"):
+                    with self.subTest(address=address), client.get(address) as reply:
+                        self.assertEqual((reply.status_code, reply.get_data()), (200, b"the page"))
+                with client.get("/nothing-here") as reply:
+                    self.assertEqual(reply.status_code, 404)
+
+
 class DatabaseTest(unittest.TestCase):
     def test_a_request_runs_in_one_transaction(self):
         ran = []

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Flaps, useIdleFlips } from "@/components/flaps"
 import { FlightCard, type Flight } from "@/components/flight-card"
@@ -12,6 +12,7 @@ import { WarningBanner } from "@/components/warning-banner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { compact, flightAddress, go, readAddress, type Part, type View } from "@/lib/address"
 
 type Summary = { date: string; counted: number; late15: number; late30: number; cancelled: number; pending: number }
 
@@ -26,11 +27,14 @@ type Search =
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-")
 
 export default function Page() {
-  const [view, setView] = useState<"search" | "rankings">("search")
+  const [view, setView] = useState<View>("search")
   const [text, setText] = useState("")
   const [search, setSearch] = useState<Search>({ state: "idle" })
   const [summary, setSummary] = useState<Summary | null>(null)
   useIdleFlips()
+  const latest = useRef(0) // so a slow reply can't replace a newer search
+  const shown = useRef("") // the flight on the search tab, "" if there is none
+  const [part, setPart] = useState<Part>("") // of a stopover flight, "" until one is chosen
 
   useEffect(() => {
     fetch("/api/summary")
@@ -39,18 +43,35 @@ export default function Page() {
       .catch(() => setSummary(null)) // the search still works without it
   }, [])
 
-  async function lookUp(typed: string) {
+  // fromAddress: the address asked for this search, so it is tidied, not added to.
+  async function lookUp(typed: string, asked: Part = "", fromAddress = false) {
     if (!typed.trim()) return
+    const number = compact(typed)
+    const address = flightAddress(number, asked)
+    if (fromAddress) window.history.replaceState(null, "", address)
+    else go(address)
+    shown.current = number
+    setPart(asked)
+    const mine = ++latest.current
     setSearch({ state: "loading" })
     try {
       const reply = await fetch(`/api/flight?number=${encodeURIComponent(typed)}`)
       const data = await reply.json()
-      if (reply.ok) setSearch({ state: "found", flights: data.results, through: data.through })
-      else if (reply.status === 404) setSearch({ state: "not_found", typed, suggestions: data.suggestions })
+      if (mine !== latest.current) return
+      if (reply.ok) {
+        // Show the server's form of the number: "CPA520" becomes "CX520".
+        shown.current = data.number
+        const kept = data.through.length ? asked : "" // only a stopover flight has parts
+        setPart(kept)
+        if (window.location.pathname === address) {
+          window.history.replaceState(null, "", flightAddress(data.number, kept))
+        }
+        setSearch({ state: "found", flights: data.results, through: data.through })
+      } else if (reply.status === 404) setSearch({ state: "not_found", typed, suggestions: data.suggestions })
       else if (reply.status === 400) setSearch({ state: "format", typed })
       else setSearch({ state: "error" })
     } catch {
-      setSearch({ state: "error" })
+      if (mine === latest.current) setSearch({ state: "error" })
     }
   }
 
@@ -60,6 +81,45 @@ export default function Page() {
     setText(flight)
     lookUp(flight)
     window.scrollTo(0, 0)
+  }
+
+  // Put on screen what the address asks for: on arrival, and on Back or Forward.
+  function showAddress() {
+    const { view, flight, part } = readAddress(window.location.pathname)
+    setView(view)
+    if (view === "rankings") return
+    setPart(part)
+    if (flight && flight === shown.current) return // already loaded
+    setText(flight)
+    if (flight) lookUp(flight, part, true)
+    else {
+      latest.current++
+      shown.current = ""
+      setSearch({ state: "idle" })
+    }
+  }
+
+  useEffect(() => {
+    // Next.js starts watching the address after this runs, so wait a moment.
+    const first = setTimeout(showAddress)
+    window.addEventListener("popstate", showAddress)
+    return () => {
+      clearTimeout(first)
+      window.removeEventListener("popstate", showAddress)
+    }
+    // Once only: showAddress uses nothing that changes between renders but refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function showTab(name: View) {
+    go(name === "rankings" ? "/rankings" : flightAddress(shown.current, part))
+    setView(name)
+  }
+
+  // Choosing a part is not a new page, so Back doesn't step through the choices.
+  function pickPart(chosen: Part) {
+    setPart(chosen)
+    window.history.replaceState(null, "", flightAddress(shown.current, chosen))
   }
 
   return (
@@ -76,7 +136,7 @@ export default function Page() {
               variant="ghost"
               aria-current={view === name ? "page" : undefined}
               className="h-10 capitalize aria-[current=page]:bg-muted aria-[current=page]:text-amber-text"
-              onClick={() => setView(name)}
+              onClick={() => showTab(name)}
             >
               {name}
             </Button>
@@ -157,6 +217,8 @@ export default function Page() {
               key={`${through.cargo}-${through.flight_no}`}
               through={through}
               flights={search.flights.filter((flight) => flight.cargo === through.cargo)}
+              part={part}
+              onPart={pickPart}
               onPick={open}
             />
           ))}
