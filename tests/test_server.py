@@ -70,6 +70,7 @@ class FlightEndpointTest(unittest.TestCase):
         self.assertLess(never_late.get_json()["results"][0]["chance"], 0.05)
         self.assertGreater(always_late.get_json()["results"][0]["chance"], 0.75)
 
+    @patch("app.returns.KNOWN", {"pairs": {"CX 883": "CX 882"}, "once": {}, "varies": []})
     def test_a_checked_return_names_the_flight_out(self):
         back = [{**row(d, 45, direction="arrival"), "flight_no": "CX 883"} for d in range(2, 6)]
         out = [{**row(d, 90), "flight_no": "CX 882"} for d in range(4)]

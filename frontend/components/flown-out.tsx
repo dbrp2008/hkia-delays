@@ -7,7 +7,8 @@ type Count = { late: number; total: number }
 export type FlownOut = {
   flight_no: string
   place: string
-  checked: boolean // seen to be the same aircraft, not only guessed from the numbers
+  checked: boolean // the same aircraft was seen flying both, more than once
+  seen: [string, string] | null // the first and last day looked at
   lag: number // days from the day it leaves to the day the plane lands back
   recent: Record<string, { minutes: number | null; cancelled: boolean }> // by date it left
   after_late: Count // the flight out left an hour or more late
@@ -82,9 +83,9 @@ export function FlownOutBox({ flown, back, onPick }: Props) {
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        {flown.checked
-          ? "Both flights used the same aircraft on the days checked in late December 2026. The airline can change this."
-          : "Worked out from the flight numbers: the data doesn't say which plane flies each flight."}{" "}
+        {flown.checked && flown.seen
+          ? `The same aircraft flew both between ${short(flown.seen[0])} and ${short(flown.seen[1])} (data from adsb.lol). The airline can change this.`
+          : "A guess: the airport's data doesn't say which plane flies each flight."}{" "}
         Delays can have other causes.
       </p>
     </div>

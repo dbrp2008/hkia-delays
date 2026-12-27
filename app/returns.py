@@ -1,31 +1,22 @@
 """Which flight out takes the plane that comes back as a return flight?
 
 Only for Hong Kong's own airlines; app/incoming.py covers visiting ones. The
-data doesn't say which aircraft flies what, so this goes by flight number: the
-return is usually one above or below the flight out, to the same city. Pairs
-checked by aircraft registration are listed in CHECKED, including ones that
-break the rule. Everything else is only "likely".
+airport's data doesn't say which aircraft flies what. return_pairs.json lists
+what aircraft were really seen doing (app/return_pairs.py builds it). A return
+that was never seen is guessed from its number: usually one above or below the
+flight out, to the same city.
 """
+import json
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from app.incoming import BASED_HERE
 from app.position import HKG, distance_km
 
-# return flight: flight out. The same aircraft flew both on every day looked at,
-# about a week up to 27 December 2026. An airline can change this at any time.
-CHECKED = {
-    "CX 883": "CX 882",
-    "CX 885": "CX 884",
-    "CX 252": "CX 251",
-    "CX 873": "CX 872",
-    "CX 110": "CX 111",
-    "CX 421": "CX 420",
-    "CX 451": "CX 504",     # comes home from Tokyo through Taipei
-    "CX 327": "CX 328",
-    "UO 173": "UO 172",
-    "HX 231": "HX 232",
-    "HB 867": "HB 866",
-}
+# pairs: {return: flight out} seen at least twice. once: seen a single time.
+# varies: returns whose plane came from different flights.
+KNOWN = json.loads(Path(__file__).with_name("return_pairs.json").read_text(encoding="utf-8"))
+
 LATE_OUT = 60       # the flight out counts as late from this many minutes
 LATE = 30
 RECENT = 4          # days of the flight out sent to the page
@@ -45,20 +36,26 @@ def candidates(flight_no):
     if code not in BASED_HERE or not number.isdigit():
         return []
     wanted = [flight_no] + [neighbour(flight_no, step) for step in (-1, 1, 2)]
-    return wanted + ([CHECKED[flight_no]] if flight_no in CHECKED else [])
+    seen = KNOWN["pairs"].get(flight_no) or KNOWN["once"].get(flight_no)
+    return wanted + ([seen] if seen else [])
 
 
 def find_flight_out(flight_no, outs, backs):
-    """Returns (flight out, whether it was checked), or None.
+    """Returns (flight out, whether it is certain enough to say so), or None.
 
     outs and backs: {flight number: its latest record}, departures and arrivals.
     """
-    if flight_no in CHECKED:
-        return (CHECKED[flight_no], True) if CHECKED[flight_no] in outs else None
+    for group, certain in (("pairs", True), ("once", False)):
+        if flight_no in KNOWN[group]:
+            out = KNOWN[group][flight_no]
+            return (out, certain) if out in outs else None
+    if flight_no in KNOWN["varies"]:
+        return None
+    taken = {*KNOWN["pairs"].values(), *KNOWN["once"].values()}
 
     def fits(out, back):
         """To the city the return comes from, and not already spoken for."""
-        return (out in outs and out not in CHECKED.values()
+        return (out in outs and out not in taken
                 and outs[out]["places"][-1] == backs[back]["places"][0])
 
     before, after, further = (neighbour(flight_no, step) for step in (-1, 1, 2))
@@ -117,10 +114,12 @@ def flown_out(rows, flight_no, coords):
     if not found:
         return None
     number, checked = found
+    days = KNOWN.get("days") or []
     lag = days_between(outs[number], backs[flight_no], coords)
     if lag is None:
         return None
     return {"flight_no": number, "places": outs[number]["places"], "checked": checked, "lag": lag,
+            "seen": [days[0], days[-1]] if checked and days else None,
             **compare([r for r in rows if r["direction"] == "arrival" and r["flight_no"] == flight_no],
                       [r for r in rows if r["direction"] == "departure" and r["flight_no"] == number],
                       lag)}

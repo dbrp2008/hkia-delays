@@ -1,9 +1,16 @@
 import unittest
 from datetime import date, time, timedelta
+from unittest.mock import patch
 
 from app.returns import candidates, compare, flown_out
 
-COORDS = {"LAX": (33.94, -118.41), "TPE": (25.08, 121.23), "MEL": (-37.67, 144.84)}
+# Stands in for app/return_pairs.json, which is rebuilt from time to time.
+KNOWN = {"days": ["2026-12-23", "2026-12-26"],
+         "pairs": {"CX 883": "CX 882", "CX 256": "CX 239"},
+         "once": {"CX 708": "CX 701"}, "varies": ["CX 365"]}
+
+COORDS = {"LAX": (33.94, -118.41), "TPE": (25.08, 121.23), "MEL": (-37.67, 144.84),
+          "LHR": (51.47, -0.45)}
 
 
 def row(day, minutes, cancelled=False):
@@ -38,12 +45,13 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(found["recent"]["2026-12-10"], {"minutes": 9, "cancelled": False})
 
 
+@patch("app.returns.KNOWN", KNOWN)
 class PairTest(unittest.TestCase):
     def find(self, number, *rows):
         found = flown_out(list(rows), number, COORDS)
         return found and (found["flight_no"], found["checked"], found["lag"])
 
-    def test_checked_pair_two_days_apart(self):
+    def test_a_seen_pair_two_days_apart(self):
         self.assertEqual(self.find("CX 883", out("CX 882", "LAX", 19), back("CX 883", "LAX", 5)),
                          ("CX 882", True, 2))
 
@@ -56,8 +64,20 @@ class PairTest(unittest.TestCase):
                          ("CX 105", False, 0))
 
     def test_a_number_spoken_for_is_not_reused(self):
-        # CX 251's plane comes back as CX 252, so it can't also be CX 250's.
-        self.assertIsNone(self.find("CX 250", out("CX 251", "LAX", 23), back("CX 250", "LAX", 14)))
+        # CX 882's plane comes back as CX 883, so it can't also be CX 881's.
+        self.assertIsNone(self.find("CX 881", out("CX 882", "LAX", 19), back("CX 881", "LAX", 6)))
+
+    def test_seen_once_is_only_likely(self):
+        self.assertEqual(self.find("CX 708", out("CX 701", "TPE", 15), back("CX 708", "TPE", 20)),
+                         ("CX 701", False, 0))
+
+    def test_a_return_that_varies_is_left_alone(self):
+        self.assertIsNone(self.find("CX 365", out("CX 364", "TPE", 15), back("CX 365", "TPE", 20)))
+
+    def test_a_seen_pair_beats_the_rule(self):
+        # CX 255 is next to CX 256, but its plane comes home as CX 250.
+        rows = [out("CX 255", "LHR", 0), out("CX 239", "LHR", 10), back("CX 256", "LHR", 16)]
+        self.assertEqual(self.find("CX 256", *rows), ("CX 239", True, 1))
 
     def test_another_city_is_not_a_pair(self):
         self.assertIsNone(self.find("CX 473", out("CX 472", "MEL", 15), back("CX 473", "TPE", 20)))
