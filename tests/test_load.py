@@ -11,12 +11,17 @@ class NormaliseTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(normalise(text), "GK28")
 
+    def test_stray_punctuation_is_ignored(self):
+        for text in ("CX-883", "cx.883", '"CX 883"', "'CX883'", "CX\u2013883", "\u201cCX883\u201d"):
+            with self.subTest(text=text):
+                self.assertEqual(normalise(text), "CX883")
+
     def test_codes_with_digits_and_suffixes(self):
         self.assertEqual(normalise("3V 400"), "3V400")
         self.assertEqual(normalise("CX 162D"), "CX162D")
 
     def test_not_a_flight_number(self):
-        for text in ("", "hello", "123"):
+        for text in ("", "hello", "123", "CX883/884", "CX883 & QF", "2026-12-27"):
             with self.subTest(text=text):
                 self.assertIsNone(normalise(text))
 
