@@ -2,7 +2,9 @@
 // is at the top, and a switch picks which of the two flights is shown under it.
 import { useState } from "react"
 
+import { firstPartLanded, runningLate } from "@/components/chance"
 import { FlightDetails, FlightName, type Flight } from "@/components/flight-card"
+import { useLive } from "@/components/live-status"
 import { HONG_KONG, Route } from "@/components/route"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -20,7 +22,11 @@ export type Through = {
 type Props = { through: Through; flights: Flight[]; onPick: (flight: string) => void }
 
 export function ThroughCard({ through, flights, onPick }: Props) {
-  const [picked, setPicked] = useState(0) // the arrival, which is flown first
+  const [tapped, setPicked] = useState<number | null>(null)
+  const arrival = useLive(through.flight_no, "arrival", through.cargo)
+  const departure = useLive(through.flight_no, "departure", through.cargo)
+  // Open on the arrival, which is flown first, until it has landed. A tap wins.
+  const picked = tapped ?? (firstPartLanded(arrival, departure, through.arrives, through.departs) ? 1 : 0)
   const flight = flights[picked]
 
   return (
@@ -49,6 +55,11 @@ export function ThroughCard({ through, flights, onPick }: Props) {
                 {part.direction === "arrival"
                   ? `From ${through.from.join(", ")} · due ${through.arrives}`
                   : `To ${through.to.join(", ")} · due ${through.departs}`}
+                {runningLate(part.direction === "arrival" ? arrival : departure) && (
+                  <span className="rounded-md border border-late bg-late/10 px-1.5 text-xs font-bold text-late-text uppercase">
+                    Delayed
+                  </span>
+                )}
               </Button>
             ))}
           </div>

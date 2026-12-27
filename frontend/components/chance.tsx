@@ -77,6 +77,35 @@ export function coveredEntry(
   return next.minutes >= 30 || (direction === "arrival" && airborne) ? next : undefined
 }
 
+// Its next flight is 30+ minutes late: the airport says so, or its time has passed.
+export function runningLate(live: Live | "failed" | null) {
+  if (!live || live === "failed") return false
+  const next = nextFlight(live)
+  if (!next) return false
+  if (next.state === "expected") return (next.minutes ?? 0) >= 30
+  return minutesBetween(`${next.date}T${next.scheduled}`, `${live.today}T${live.checked}`) >= 30
+}
+
+// For a number that lands and carries on: true once the plane for the next
+// departure is in, so the second part is the one still to come.
+export function firstPartLanded(
+  arrival: Live | "failed" | null,
+  departure: Live | "failed" | null,
+  arrives: string,
+  departs: string,
+) {
+  if (!arrival || arrival === "failed" || !departure || departure === "failed") return false
+  const next = nextFlight(departure)
+  if (!next) return false
+  // A plane that stays overnight arrives the day before it leaves.
+  const day = new Date(`${next.date}T00:00:00Z`)
+  if (arrives > departs) day.setUTCDate(day.getUTCDate() - 1)
+  const landing = day.toISOString().slice(0, 10)
+  const entry = arrival.flights.find((f) => f.date === landing)
+  // An earlier day's arrival can drop off today's board once it is in.
+  return entry ? GONE.includes(entry.state) : landing < arrival.today
+}
+
 // Rounded to the nearest 5%: the method isn't precise enough for more.
 const rounded = (chance: number) => Math.round(chance * 20) / 20
 
