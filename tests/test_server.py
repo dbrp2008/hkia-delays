@@ -18,13 +18,15 @@ def row(day, minutes, direction="departure", cancelled=False):
 
 @unittest.skipIf(create_app is None, "Flask not installed")
 class FlightEndpointTest(unittest.TestCase):
-    def get(self, url, rows, known=(), airline=()):
+    def get(self, url, rows, known=(), airline=(), neighbours=()):
         def query(sql, **params):
             if "number_normalised = :number" in sql:
                 return rows
             if "n.number_normalised LIKE" in sql:
                 return [{"number": n, "records": 5, "place": "LAX", "direction": "departure",
                          "last_flown": date(2026, 12, 1)} for n in known]
+            if "flight_no = ANY" in sql:              # a return and its neighbours
+                return list(neighbours)
             if "flight_no LIKE :prefix" in sql:
                 return list(airline)
             if "airline_late30" in sql:       # all flights of this kind, for the chance
@@ -67,6 +69,15 @@ class FlightEndpointTest(unittest.TestCase):
         always_late = self.get("/api/flight?number=XX101", [row(d, 90) for d in range(40)])
         self.assertLess(never_late.get_json()["results"][0]["chance"], 0.05)
         self.assertGreater(always_late.get_json()["results"][0]["chance"], 0.75)
+
+    def test_a_checked_return_names_the_flight_out(self):
+        back = [{**row(d, 45, direction="arrival"), "flight_no": "CX 883"} for d in range(2, 6)]
+        out = [{**row(d, 90), "flight_no": "CX 882"} for d in range(4)]
+        result = self.get("/api/flight?number=CX883", back, neighbours=out + back).get_json()["results"][0]
+        self.assertEqual(result["flown_out"]["flight_no"], "CX 882")
+        self.assertEqual(result["flown_out"]["after_late"], {"late": 4, "total": 4})
+        other = self.get("/api/flight?number=XX101", [row(1, 0, direction="arrival")], neighbours=out)
+        self.assertIsNone(other.get_json()["results"][0]["flown_out"])
 
     def test_departure_names_its_incoming_flight(self):
         rows = [row(d, 0) for d in range(12)]

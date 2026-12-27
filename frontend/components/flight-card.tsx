@@ -1,5 +1,6 @@
 // Everything shown for one flight in one direction.
 import { arrivalNow, Chance, coveredEntry, todayHasGone, unsure } from "@/components/chance"
+import { FlownOutBox, type FlownOut } from "@/components/flown-out"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
 import { PlaneBar, useTrack } from "@/components/plane-bar"
@@ -26,6 +27,7 @@ export type Flight = {
   }
   airline: { code: string; counted: number; late30: number } | null
   incoming: Incoming | null
+  flown_out: FlownOut | null // for returns of Hong Kong airlines
   chance: number // of being 30+ minutes late, going by past records
   leg?: 1 | 2 // set when the flight carries on under the same number
   redirected_from?: string // the codeshare number that was typed
@@ -133,6 +135,8 @@ export function FlightCard({ flight, onPick }: { flight: Flight; onPick: (flight
             , a separate flight tracker.
           </p>
         )}
+
+        {flight.flown_out && <FlownOutBox flown={flight.flown_out} back={live} onPick={onPick} />}
 
         {flight.incoming && <IncomingFlight
             incoming={flight.incoming}

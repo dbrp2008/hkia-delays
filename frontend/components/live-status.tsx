@@ -55,7 +55,7 @@ export function sentence(entry: Entry) {
   }
 }
 
-export function colour(entry: Entry) {
+export function colour(entry: Pick<Entry, "state" | "minutes">) {
   if (entry.state === "cancelled" || (entry.minutes ?? 0) >= 30) return "text-late-text"
   if (entry.minutes === null) return "" // nothing to judge yet, so not green
   return entry.minutes >= 15 ? "text-amber-text" : "text-(--green-strong)"

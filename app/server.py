@@ -17,6 +17,7 @@ from app.incoming import incoming, through
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
 from app.position import PositionFeed, track
+from app.returns import candidates, flown_out
 from app.suggest import split, suggestions
 from app.stats import FEW, MIN_RANKED, rank, summarise
 from app.warnings_hko import Warnings
@@ -67,6 +68,14 @@ AIRLINE_ROWS = """
     SELECT direction, flight_no, service_date, scheduled_time, places, delay_minutes
     FROM flights
     WHERE flight_no LIKE :prefix AND NOT is_cargo AND service_date >= :since
+"""
+
+
+# A return flight and the neighbouring numbers, one of which flew its plane out.
+NEIGHBOUR_ROWS = """
+    SELECT direction, flight_no, service_date, scheduled_time, places, delay_minutes, cancelled
+    FROM flights
+    WHERE flight_no = ANY(:numbers) AND NOT is_cargo AND service_date >= :since
 """
 
 
@@ -191,6 +200,14 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
                     found["edges"] = EDGES
                     found["chances"] = band_chances(found.pop("bands"), result["chance"], everyone_by_band)
                 result["incoming"] = found
+            result["flown_out"] = None
+            numbers = candidates(latest["flight_no"])
+            if direction == "arrival" and not is_cargo and numbers:
+                found = flown_out(query(NEIGHBOUR_ROWS, numbers=numbers, since=since()),
+                                  latest["flight_no"], coords)
+                if found:
+                    found["place"] = route(found.pop("places"), "departure", airports)
+                result["flown_out"] = found
             results.append(result)
         # A number that lands and then carries on gets one heading over its two records.
         headings = []

@@ -15,6 +15,7 @@ A web app that shows how often a flight to or from Hong Kong International Airpo
 - When the live picture is uncertain, links to the flight's FlightAware page.
 - Ranks the most and least delayed flights, by share of late flights (30+ minutes for the most delayed, 15+ for the least) or by average delay.
 - Shows a banner when the Hong Kong Observatory has a typhoon, rainstorm or thunderstorm warning in force.
+- For a return flight of a Hong Kong airline, names the flight out that takes the same plane (usually the next flight number up or down, marked "likely" unless the aircraft was checked) and shows how often the return was late after it left late.
 - Collects new flight data every day. Yesterday appears first, marked as still updating, and is refreshed on later runs.
 
 Shows today's status from the airport's live feed, which may be wrong or delayed, with the time the data is from. The airport's network keeps serving old copies, so the site makes it fetch a new one every 5 minutes at most.
