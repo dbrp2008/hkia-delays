@@ -12,6 +12,7 @@ from flask import Flask, g, jsonify, request, send_from_directory
 
 from app import preview
 from app.airline_codes import load as load_airline_codes, two_letter
+from app.airline_names import load as load_airline_names
 from app.chance import EDGES, band_chances, base_chance, load as load_chance_bands
 from app.airport_names import label, load as load_airport_names, load_coords, route
 from app.daily import REFRESH_DAYS
@@ -133,6 +134,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
     positions = positions or PositionFeed()
     coords = load_coords()
     airline_codes = load_airline_codes()
+    airline_names = load_airline_names()
     airports = load_airport_names()
     everyone_by_band = load_chance_bands()
     if live_feed is None and os.environ.get("LIVE_STATUS") == "on":
@@ -169,12 +171,14 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
 
     def airline_record(airline, direction, is_cargo):
         """How all of one airline's flights of one kind did."""
-        return query(
+        name = airline_names.get(airline)
+        record = query(
             "SELECT count(delay_minutes) AS counted, "
             "count(*) FILTER (WHERE delay_minutes >= 30) AS late30 "
             "FROM flights WHERE airline = :airline AND direction = :direction "
             "AND is_cargo = :cargo AND service_date >= :since",
             airline=airline, direction=direction, cargo=is_cargo, since=since())[0]
+        return {"code": airline, **({"name": name} if name else {}), **record}
 
     def usual_chance(stats, airline, direction, is_cargo):
         typical = query(TYPICAL, airline=airline, direction=direction,
@@ -219,8 +223,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             "stops": [label(code, airports) for code in entry["places"]],
             "scheduled": entry["scheduled"],
             "stats": stats,
-            "airline": {"code": entry["airline"],
-                        **airline_record(entry["airline"], direction, is_cargo)},
+            "airline": airline_record(entry["airline"], direction, is_cargo),
             "chance": usual_chance(stats, entry["airline"], direction, is_cargo),
             "incoming": None,
             "flown_out": None,
@@ -266,8 +269,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
                 "airline": None,
             }
             if result["stats"]["counted"] < FEW:
-                result["airline"] = {"code": latest["airline"],
-                                     **airline_record(latest["airline"], direction, is_cargo)}
+                result["airline"] = airline_record(latest["airline"], direction, is_cargo)
             named(result, number)
             result["chance"] = usual_chance(result["stats"], latest["airline"], direction, is_cargo)
             result["incoming"] = None

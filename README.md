@@ -78,6 +78,7 @@ python -m app.chance
 - Weather warnings: [Hong Kong Observatory](https://www.hko.gov.hk/en/abouthko/opendata_intro.htm).
 - Weather used in the model test: [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/).
 - Airport city names and positions: [OurAirports](https://ourairports.com/data/).
+- Airline names: [Wikidata](https://www.wikidata.org/).
 - Plane positions: [adsb.lol](https://adsb.lol) (data under the ODbL licence) and [adsb.fi](https://adsb.fi).
 - Which flight a return takes its plane from (`app/return_pairs.json`): [adsb.lol's daily history](https://github.com/adsblol/globe_history_2026), under the ODbL licence, as that file is too. `python -m app.return_pairs 2026-12-23 2026-12-24` rebuilds it; each day is a download of about 3 GB.
 

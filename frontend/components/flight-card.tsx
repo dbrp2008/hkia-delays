@@ -27,7 +27,7 @@ export type Flight = {
     median: number | null
     recent: Recent[]
   }
-  airline: { code: string; counted: number; late30: number } | null
+  airline: { code: string; name?: string; counted: number; late30: number } | null
   incoming: Incoming | null
   flown_out: FlownOut | null // for returns of Hong Kong airlines
   chance: number // of being 30+ minutes late, going by past records
@@ -193,8 +193,9 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
           {airline.counted > 0 && (
             <>
               <p>
-                {/* The two letters on the ticket ("UA"), not the three in the data. */}
-                For comparison, all {flight.flight_no.split(" ")[0]} {flight.cargo ? "cargo" : "passenger"}{" "}
+                {/* Without a name, the two letters on the ticket ("UA"), not the three in the data. */}
+                For comparison, all {airline.name ?? flight.flight_no.split(" ")[0]}{" "}
+                {flight.cargo ? "cargo" : "passenger"}{" "}
                 {flight.direction}s were 30+ minutes late on {airline.late30} of {airline.counted} flights (
                 {percent(airline.late30, airline.counted)}).
               </p>
