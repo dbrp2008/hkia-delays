@@ -246,6 +246,20 @@ class LinkPreviewTest(unittest.TestCase):
         self.assertIn("<title>XX 101: 30+ min late 25% of the time</title>", page)
 
 
+@unittest.skipIf(create_app is None, "Flask not installed")
+class StatusTest(unittest.TestCase):
+    def status(self, board, **settings):
+        with patch.dict(os.environ, {"LIVE_STATUS": "off", **settings}):
+            return searching([], board, "/api/status").get_json()
+
+    def test_on_says_nothing_more(self):
+        self.assertEqual(self.status(Board()), {"live": True})
+
+    def test_off_gives_the_reason_only_if_one_is_set(self):
+        self.assertEqual(self.status(None, LIVE_OFF_REASON=""), {"live": False, "reason": ""})
+        self.assertEqual(self.status(None, LIVE_OFF_REASON=" Asked to. "), {"live": False, "reason": "Asked to."})
+
+
 class DatabaseTest(unittest.TestCase):
     def test_a_request_runs_in_one_transaction(self):
         ran = []

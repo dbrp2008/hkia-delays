@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { Flaps, useIdleFlips } from "@/components/flaps"
 import { FlightCard, type Flight } from "@/components/flight-card"
+import { LiveOffNotice } from "@/components/live-off-notice"
 import { Rankings } from "@/components/rankings"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { ThroughCard, type Through } from "@/components/through-card"
@@ -184,6 +185,9 @@ export default function Page() {
           Check flight
         </Button>
       </form>
+
+      {/* Next to the results, where it will be read. */}
+      <LiveOffNotice />
 
       <div aria-live="polite" className="mt-6 space-y-4">
         {search.state === "loading" && <p className="text-muted-foreground">Checking the board...</p>}

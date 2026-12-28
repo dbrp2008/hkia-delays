@@ -23,7 +23,7 @@ def duration(minutes):
     return f"{hours} h {rest} min" if rest else f"{hours} h"
 
 
-def describe(results, board, today):
+def describe(results, board, today, live=True):
     """(title, description) for one flight.
 
     results: what a search found. board: today's entries, by (direction, cargo).
@@ -51,7 +51,8 @@ def describe(results, board, today):
     way = "Leaving Hong Kong for" if main["direction"] == "departure" else "Arriving in Hong Kong from"
     record = (f"30+ minutes late on {stats['late30']} of its last {stats['counted']} flights. "
               if stats["counted"] >= FEW else "")
-    return title, f"{way} {', '.join(main['stops'])}. {record}Open for today's status."
+    invite = "Open for today's status." if live else ""
+    return title, f"{way} {', '.join(main['stops'])}. {record}{invite}".strip()
 
 
 def add_tags(page, title, description):

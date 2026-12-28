@@ -50,6 +50,8 @@ python -m app.server
 
 Then open http://127.0.0.1:5000.
 
+Live status from the airport is shown only when `LIVE_STATUS=on`. Otherwise the page says it is off, and adds the sentence in `LIVE_OFF_REASON` if one is set.
+
 ## Collect and load the data
 
 ```

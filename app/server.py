@@ -372,6 +372,14 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         except OSError:
             return jsonify(error="unavailable"), 502
 
+    # Whether today's status is switched on. If not, the page says so, with the
+    # reason in LIVE_OFF_REASON if one is set.
+    @app.get("/api/status")
+    def status():
+        if live_feed is not None:
+            return jsonify(live=True)
+        return jsonify(live=False, reason=os.environ.get("LIVE_OFF_REASON", "").strip())
+
     @app.get("/api/warnings")
     def weather_warnings():
         current = warnings.current()
@@ -430,7 +438,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         direction = {"from": "arrival", "to": "departure"}.get(part)
         results = [r for r in results if r["direction"] == direction] or results
         board = today_entries(number, {(r["direction"], r["cargo"]) for r in results})
-        return preview.describe(results, board, datetime.now(HKT).date())
+        return preview.describe(results, board, datetime.now(HKT).date(), live=live_feed is not None)
 
     # Addresses the page gives itself. All are the same page, which reads them.
     @app.get("/flight/<path:address>")
