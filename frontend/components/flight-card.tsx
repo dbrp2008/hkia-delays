@@ -1,7 +1,7 @@
 // Everything shown for one flight in one direction.
 // On a wide screen it is laid out in full-width rows. Boxes that share a row are
 // stretched to the same height, so no corner is left bare, whatever a flight has.
-import { arrivalNow, Chance, coveredEntry, todayHasGone, unsure } from "@/components/chance"
+import { arrivalNow, cancelledToday, Chance, coveredEntry, todayHasGone, unsure } from "@/components/chance"
 import { FlownOutBox, type FlownOut } from "@/components/flown-out"
 import { IncomingFlight, type Incoming } from "@/components/incoming-flight"
 import { LiveStatus, useLive } from "@/components/live-status"
@@ -96,8 +96,9 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
   // For a departure, the plane worth following is the one coming in to fly it.
   const incomingTrack = useTrack(flight.incoming?.flight_no, "arrival", false)
   const incomingPosition = incomingTrack?.flying ? incomingTrack.position : null
-  // Once today's departure has gone, only a plane that comes in the night before still matters.
-  const showIncoming = flight.incoming && (!todayHasGone(live) || flight.incoming.scheduled > flight.scheduled)
+  // Once today's departure has gone or is cancelled, only a plane that comes in the night before still matters.
+  const over = todayHasGone(live) || cancelledToday(live)
+  const showIncoming = flight.incoming && (!over || flight.incoming.scheduled > flight.scheduled)
   // Only known for flights on today's board.
   const callsign = live && live !== "failed" ? live.flights.find((f) => f.callsign)?.callsign : undefined
   const verb = departure ? "Left" : "Arrived"

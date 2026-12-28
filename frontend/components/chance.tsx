@@ -33,6 +33,14 @@ export function todayHasGone(live: Live | "failed" | null) {
   return (!next || next.date > live.today) && live.flights.some((f) => f.date === live.today && GONE.includes(f.state))
 }
 
+// True when all that's listed for today is cancelled, and nothing from before is still to go.
+export function cancelledToday(live: Live | "failed" | null) {
+  if (!live || live === "failed") return false
+  const today = live.flights.filter((f) => f.date === live.today)
+  const next = nextFlight(live)
+  return today.length > 0 && today.every((f) => f.state === "cancelled") && !(next && next.date <= live.today)
+}
+
 // For an arrival the airport hasn't marked as landed, once it is down or should be.
 // The airport's feed can be well behind, so its "expected" time may have passed.
 export function arrivalNow(live: Live | "failed" | null, direction: string, position: Position | null) {
@@ -78,10 +86,11 @@ export function coveredEntry(
   return next.minutes >= 30 || (direction === "arrival" && airborne) ? next : undefined
 }
 
-// The tag for a part that is 30+ minutes late, or null. It is about the next
+// The tag for a part that is cancelled or 30+ minutes late, or null. It is about the next
 // flight (the airport says so, or its time has passed), or else today's, now gone.
 export function lateTag(live: Live | "failed" | null, direction: string) {
   if (!live || live === "failed") return null
+  if (cancelledToday(live)) return "Cancelled"
   const next = nextFlight(live)
   if (next) {
     const late =
@@ -167,6 +176,7 @@ export function Chance({ direction, chance, fewRecords, noRecords, incoming, liv
     : fewRecords
       ? "An estimate from past flights. This one has few records, so it leans on the airline's."
       : "An estimate from this flight's past record."
+  const usualNote = note // says where the number is from, few records or not
 
   const board = live && live !== "failed" ? live : null
   const next = board ? nextFlight(board) : undefined
@@ -213,8 +223,6 @@ export function Chance({ direction, chance, fewRecords, noRecords, incoming, liv
     const basis = noRecords ? "the airline's flights" : "past records"
     if (today.some((f) => GONE.includes(f.state))) {
       note = `Today's flight has already ${departure ? "left" : "landed"}. This is for the next one, from ${basis}.`
-    } else if (today.some((f) => f.state === "cancelled")) {
-      note = `Today's flight is listed as cancelled. This is for the next one, from ${basis}.`
     }
   }
 
@@ -252,24 +260,49 @@ export function Chance({ direction, chance, fewRecords, noRecords, incoming, liv
     }
   }
 
-  // Today's has gone, so this is about a later flight: say it quietly, with no advice.
-  if (todayHasGone(live) && !delayed && !expected && !arriving) {
-    return (
-      <div className="rise rounded-xl border border-border p-4">
-        <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">Next flight, not today&apos;s</p>
-        <p className="mt-1 text-lg font-bold">
-          <span className={level.text}>{about(shown)}</span> chance of {departure ? "leaving" : "arriving"} 30+ minutes
-          late
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {note}
-          {noRecords
+  // For when today's flight is not the one the number is about: said quietly, with no advice.
+  const later = (
+    <div className="rise rounded-xl border border-border p-4">
+      <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">Next flight, not today&apos;s</p>
+      <p className="mt-1 text-lg font-bold">
+        {delayed ? (
+          <span className={level.text}>Already delayed</span>
+        ) : (
+          <>
+            <span className={level.text}>{about(shown)}</span> chance of {departure ? "leaving" : "arriving"} 30+ minutes
+            late
+          </>
+        )}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {note}
+        {note !== usualNote &&
+          (noRecords
             ? " We have no past times for it."
-            : fewRecords && " It has few records, so this leans on the airline's."}
-        </p>
+            : fewRecords && " It has few records, so this leans on the airline's.")}
+      </p>
+    </div>
+  )
+
+  // Cancelled comes before any number, so nobody skims past it and sets off.
+  if (cancelledToday(live)) {
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="rise rounded-xl border-2 border-late bg-late/10 p-4">
+          <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
+            Today&apos;s {departure ? "departure" : "arrival"}
+          </p>
+          <p className="mt-1 text-4xl font-bold text-late-text sm:text-5xl">Cancelled today</p>
+          <p className="mt-1 font-bold">Check with your airline.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{source}</p>
+        </div>
+        {later}
       </div>
     )
   }
+
+  // Today's has gone, so this is about a later flight.
+  if (todayHasGone(live) && !delayed && !expected && !arriving) return later
 
   return (
     <div className={`rise rounded-xl border p-4 ${level.box}`}>
