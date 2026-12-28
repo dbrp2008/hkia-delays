@@ -108,6 +108,18 @@ class FlightEndpointTest(unittest.TestCase):
         self.assertEqual(len(chances), 6)
         self.assertGreater(chances[0], chances[-1])     # no time on the ground is worst
 
+    def test_a_local_airlines_flights_are_not_all_loaded(self):
+        asked = []
+
+        def query(sql, **params):
+            asked.append(sql)
+            if "number_normalised = ANY" in sql:
+                return [{**row(1, 0), "flight_no": "CX 520", "airline": "CPA"}]
+            return [{"counted": 100, "late30": 10, "airline_counted": 50, "airline_late30": 5}]
+
+        create_app(query=query).test_client().get("/api/flight?number=CX520")
+        self.assertFalse([sql for sql in asked if "flight_no LIKE :prefix" in sql])
+
     def test_not_found_suggests_a_close_number(self):
         reply = self.get("/api/flight?number=XX102", [], known=["XX101", "XX900"])
         self.assertEqual(reply.status_code, 404)

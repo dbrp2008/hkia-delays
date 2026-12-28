@@ -13,7 +13,7 @@ from app.chance import EDGES, band_chances, base_chance, load as load_chance_ban
 from app.airport_names import label, load as load_airport_names, load_coords, route
 from app.daily import REFRESH_DAYS
 from app.flight_number import normalise, plain, variants
-from app.incoming import incoming, through
+from app.incoming import BASED_HERE, incoming, through
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
 from app.position import PositionFeed, track
@@ -207,9 +207,11 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
                 (typical["airline_late30"], typical["airline_counted"]),
                 (typical["late30"], typical["counted"]))
             result["incoming"] = None
-            if direction == "departure" and not is_cargo:
-                prefix = latest["flight_no"].split()[0] + " %"
-                others = without_suffixes(query(AIRLINE_ROWS, prefix=prefix, since=since()))
+            code = latest["flight_no"].split()[0]
+            # No incoming flight is guessed for Hong Kong's airlines, so don't load
+            # all their flights: CX alone is over 30,000 rows.
+            if direction == "departure" and not is_cargo and code not in BASED_HERE:
+                others = without_suffixes(query(AIRLINE_ROWS, prefix=code + " %", since=since()))
                 found = incoming(others, latest["flight_no"])
                 if found:
                     found["place"] = route(found.pop("places"), "arrival", airports)
