@@ -1,6 +1,6 @@
 import unittest
 
-from app.airline_names import pick
+from app.airline_names import load, pick
 
 
 def match(icao="UAL", iata="UA", ended="", links="50", name="United Airlines"):
@@ -21,6 +21,12 @@ class PickTest(unittest.TestCase):
 
     def test_no_sure_match_means_no_name(self):
         self.assertEqual(pick([match(iata="")], self.CODES), {})
+
+
+class LoadTest(unittest.TestCase):
+    def test_names_added_by_hand_are_there_too(self):
+        self.assertEqual(load()["HGB"], "Greater Bay Airlines")
+        self.assertEqual(load()["UAL"], "United Airlines")
 
 
 if __name__ == "__main__":

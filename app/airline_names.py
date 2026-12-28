@@ -30,6 +30,33 @@ SELECT ?icao ?iata ?ended ?links ?name WHERE {
 }
 """
 
+# Airlines the query finds no name for. They are kept here rather than typed into
+# the JSON file, which a rebuild overwrites.
+BY_HAND = {
+    "ADB": "Antonov Airlines",
+    "ADZ": "Compass Cargo Airlines",
+    "ATG": "Aerotranscargo",
+    "CGS": "SolitAir",
+    "CMS": "CAMEX Airlines",
+    "DKH": "Juneyao Air",
+    "FGO": "FTL Airlines",
+    "FKH": "Fly Khiva",
+    "HGB": "Greater Bay Airlines",
+    "HKC": "Hong Kong Air Cargo",
+    "IGA": "SkyTaxi",
+    "IGT": "Georgian Airlines",
+    "KXP": "MJets Air",
+    "LOL": "Easy Charter",
+    "MYU": "My Indo Airlines",
+    "PXA": "Pecotox Air",
+    "RCR": "Romcargo Airlines",
+    "SGA": "Sky Guard",
+    "SPQ": "Sun PhuQuoc Airways",
+    "TVR": "Terra Avia",
+    "WCM": "World Cargo Airlines",
+    "XKY": "Skyway Airlines",
+}
+
 
 def pick(rows, codes):
     """One name for each code, or none if unsure.
@@ -49,8 +76,9 @@ def pick(rows, codes):
 
 
 def load():
-    """{"UAL": "United Airlines", ...}. Empty if the table hasn't been built."""
-    return json.loads(TABLE.read_text(encoding="utf-8")) if TABLE.exists() else {}
+    """{"UAL": "United Airlines", ...}: the saved table plus BY_HAND."""
+    saved = json.loads(TABLE.read_text(encoding="utf-8")) if TABLE.exists() else {}
+    return {**saved, **BY_HAND}
 
 
 def main():
@@ -63,7 +91,8 @@ def main():
     table = pick(csv.DictReader(io.StringIO(reply.decode("utf-8"))), codes)
     TABLE.write_text(json.dumps(table, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"downloaded {len(reply)} bytes; saved {len(table)} of {len(codes)} names")
-    print("no name for:", ", ".join(f"{code} ({codes[code]})" for code in codes if code not in table))
+    named = load()
+    print("no name for:", ", ".join(f"{code} ({codes[code]})" for code in codes if code not in named))
 
 
 if __name__ == "__main__":
