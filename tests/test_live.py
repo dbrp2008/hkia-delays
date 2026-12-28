@@ -1,5 +1,7 @@
 import io
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from app.live import LiveFeed, describe, fetch_fresh, find
@@ -58,6 +60,19 @@ class CacheTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 feed.get("2026-12-27", "passenger-departures")
         self.assertEqual(len(calls), 1)
+
+    def test_two_feeds_are_fetched_at_the_same_time(self):
+        both = threading.Barrier(2, timeout=5)  # breaks unless both fetches are inside
+
+        def fetcher(*args):
+            both.wait()
+            return DATA, 0
+
+        feed = LiveFeed(fetcher=fetcher, clock=lambda: 0)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = [pool.submit(feed.get, "2026-12-27", name)
+                       for name in ("passenger-departures", "cargo-departures")]
+        self.assertEqual([reply.result()[0] for reply in replies], [DATA, DATA])
 
 
 class FreshCopyTest(unittest.TestCase):

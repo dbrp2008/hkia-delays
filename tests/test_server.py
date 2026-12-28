@@ -210,15 +210,15 @@ class TodaysBoardTest(unittest.TestCase):
         self.assertEqual((reply.status_code, reply.get_json()["results"][0]["flight_no"]), (200, "XX 101"))
         self.assertEqual(searching([], Board(feed="none")).status_code, 404)
 
-    def test_a_usual_search_asks_for_one_board_at_most(self):
+    def test_every_board_the_records_lack_is_checked(self):
         board = Board(feed="none")
-        searching([row(1, 0)], board)
-        self.assertEqual(board.asked, ["passenger-arrivals"])
+        searching([row(1, 0)], board)          # passenger departures are on record
+        self.assertEqual(sorted(board.asked), ["cargo-arrivals", "cargo-departures", "passenger-arrivals"])
 
-    def test_an_unknown_number_is_not_looked_for_among_cargo(self):
-        board = Board(feed="none")
-        searching([], board)
-        self.assertEqual(board.asked, ["passenger-departures", "passenger-arrivals"])
+    def test_a_cargo_flight_with_no_records_is_found(self):
+        for rows in ([], [row(1, 0)]):
+            results = searching(rows, Board(feed="cargo-departures")).get_json()["results"]
+            self.assertIn(("departure", True), [(r["direction"], r["cargo"]) for r in results])
 
 
 @unittest.skipIf(create_app is None, "Flask not installed")

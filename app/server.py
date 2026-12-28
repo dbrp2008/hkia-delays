@@ -4,6 +4,7 @@ Run from the project folder:  python -m app.server
 """
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
@@ -194,9 +195,12 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         if live_feed is None:
             return found
         today = datetime.now(HKT).date().isoformat()
-        for direction, is_cargo in wanted:
+        # Ask for the boards at the same time, so four take about as long as one.
+        with ThreadPoolExecutor(max_workers=len(FEED_NAMES)) as pool:
+            replies = {key: pool.submit(live_feed.get, today, FEED_NAMES[key]) for key in wanted}
+        for (direction, is_cargo), reply in replies.items():
             try:
-                data = live_feed.get(today, FEED_NAMES[(direction, is_cargo)])[0]
+                data = reply.result()[0]
             except OSError:
                 continue  # the past records are still worth showing
             entries = [e for e in find(data, number)
@@ -244,11 +248,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         # number now running the other way. So look on today's board for what they
         # lack. A direction with no timed flight (only cancellations) counts as lacking.
         known = {key for key, group in groups.items() if summarise(group)["counted"]}
-        # Cargo boards only for numbers with cargo records: a mistyped number would
-        # otherwise wait on all four.
-        kinds = {cargo for _, cargo in groups} or {False}
-        wanted = [key for key in FEED_NAMES if key not in known and key[1] in kinds]
-        board = today_entries(number, wanted)
+        board = today_entries(number, [key for key in FEED_NAMES if key not in known])
         if board:
             # An empty record that isn't running today would only confuse.
             groups = {key: group for key, group in groups.items() if key in known or key in board}

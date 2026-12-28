@@ -210,10 +210,11 @@ export function Chance({ direction, chance, fewRecords, noRecords, incoming, liv
     }
   } else if (board) {
     const today = board.flights.filter((f) => f.date === board.today)
+    const basis = noRecords ? "the airline's flights" : "past records"
     if (today.some((f) => GONE.includes(f.state))) {
-      note = `Today's flight has already ${departure ? "left" : "landed"}. This is for the next one, from past records.`
+      note = `Today's flight has already ${departure ? "left" : "landed"}. This is for the next one, from ${basis}.`
     } else if (today.some((f) => f.state === "cancelled")) {
-      note = "Today's flight is listed as cancelled. This is for the next one, from past records."
+      note = `Today's flight is listed as cancelled. This is for the next one, from ${basis}.`
     }
   }
 
@@ -263,7 +264,7 @@ export function Chance({ direction, chance, fewRecords, noRecords, incoming, liv
         <p className="mt-1 text-sm text-muted-foreground">
           {note}
           {noRecords
-            ? " We have no past times for it, so this goes by the airline's."
+            ? " We have no past times for it."
             : fewRecords && " It has few records, so this leans on the airline's."}
         </p>
       </div>

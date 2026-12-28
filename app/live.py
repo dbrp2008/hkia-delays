@@ -45,14 +45,17 @@ class LiveFeed:
         self.fetcher = fetcher
         self.clock = clock
         self.saved = {}                 # (day, feed): (expires, checked, data or None, as_of)
-        self.lock = threading.Lock()    # so two visitors don't both ask the airport
+        # One lock per feed, so two visitors don't both ask the airport for the same
+        # one, while different feeds can be fetched at the same time.
+        self.locks = {name: threading.Lock() for name in FEEDS}
+        self.tidying = threading.Lock()     # for changing self.saved
 
     def get(self, day, feed):
         """Return (data, time checked, time the data is from).
 
         Raises OSError if the airport can't be read.
         """
-        with self.lock:
+        with self.locks[feed]:
             entry = self.saved.get((day, feed))
             if entry is None or self.clock() >= entry[0]:
                 now = datetime.now(HKT)
@@ -66,8 +69,9 @@ class LiveFeed:
                 keep = KEEP_SECONDS if data is not None else RETRY_SECONDS
                 entry = (self.clock() + keep, now.strftime("%H:%M"), data,
                          (now - timedelta(seconds=age)).strftime("%H:%M"))
-                self.saved = {k: v for k, v in self.saved.items() if k[0] == day}
-                self.saved[(day, feed)] = entry
+                with self.tidying:
+                    self.saved = {k: v for k, v in self.saved.items() if k[0] == day}
+                    self.saved[(day, feed)] = entry
         if entry[2] is None:
             raise OSError("the airport feed could not be read")
         return entry[2], entry[1], entry[3]
