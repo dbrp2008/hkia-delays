@@ -1,6 +1,6 @@
 // One card for a number that lands in Hong Kong and carries on. The whole route
 // is at the top, and a switch picks which of the two flights is shown under it.
-import { firstPartLanded, runningLate } from "@/components/chance"
+import { firstPartLanded, lateTag } from "@/components/chance"
 import { FlightDetails, FlightName, type Flight } from "@/components/flight-card"
 import { useLive } from "@/components/live-status"
 import { HONG_KONG, Route } from "@/components/route"
@@ -30,6 +30,7 @@ export function ThroughCard({ through, flights, part: chosen, onPart, onPick }: 
   const arrival = useLive(through.flight_no, "arrival", through.cargo)
   const departure = useLive(through.flight_no, "departure", through.cargo)
   // Open on the arrival, which is flown first, until it has landed. A choice wins.
+  const tags = flights.map((f) => lateTag(f.direction === "arrival" ? arrival : departure, f.direction))
   const landed = firstPartLanded(arrival, departure, through.arrives, through.departs)
   const picked = chosen ? (chosen === "from" ? 0 : 1) : landed ? 1 : 0
   const flight = flights[picked]
@@ -60,9 +61,9 @@ export function ThroughCard({ through, flights, part: chosen, onPart, onPick }: 
                 {part.direction === "arrival"
                   ? `From ${through.from.join(", ")} · due ${through.arrives}`
                   : `To ${through.to.join(", ")} · due ${through.departs}`}
-                {runningLate(part.direction === "arrival" ? arrival : departure) && (
+                {tags[index] && (
                   <span className="rounded-md border border-late bg-late/10 px-1.5 text-xs font-bold text-late-text uppercase">
-                    Delayed
+                    {tags[index]}
                   </span>
                 )}
               </Button>

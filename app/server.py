@@ -3,11 +3,14 @@
 Run from the project folder:  python -m app.server
 """
 import os
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
+from time import monotonic
 
 from flask import Flask, g, jsonify, request, send_from_directory
 
+from app import preview
 from app.airline_codes import load as load_airline_codes, two_letter
 from app.chance import EDGES, band_chances, base_chance, load as load_chance_bands
 from app.airport_names import label, load as load_airport_names, load_coords, route
@@ -24,6 +27,7 @@ from app.warnings_hko import Warnings
 from collect import DAYS_BACK, HKT
 
 SITE = Path(__file__).resolve().parent.parent / "frontend" / "out"
+SLOW_SECONDS = 2    # a request that takes this long is written to the log
 
 # "IN", not a join: one flight can be saved under "UA878" and "UA878D", and must
 # still be counted once.
@@ -143,40 +147,113 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             finally:
                 connection.close()
 
+    @app.before_request
+    def start_clock():
+        g.started = monotonic()
+
+    @app.after_request
+    def note_slow(response):
+        seconds = monotonic() - g.get("started", monotonic())
+        if seconds >= SLOW_SECONDS:
+            app.logger.warning("slow: %s took %.1f s", request.full_path, seconds)
+        return response
+
     def since():
         # The page says "last 3 months", so older rows are not counted.
         return datetime.now(HKT).date() - timedelta(days=DAYS_BACK)
 
-    @app.get("/api/flight")
-    def flight():
-        number = normalise(request.args.get("number", "")[:20])
-        if not number:
-            return jsonify(error="format"), 400
-        number = two_letter(number, airline_codes)     # "CPA520" -> "CX520"
+    def read_number(text):
+        """"cpa 520" becomes "CX520". None if it isn't a flight number."""
+        number = normalise(text[:20])
+        return two_letter(number, airline_codes) if number else None
 
+    def airline_record(airline, direction, is_cargo):
+        """How all of one airline's flights of one kind did."""
+        return query(
+            "SELECT count(delay_minutes) AS counted, "
+            "count(*) FILTER (WHERE delay_minutes >= 30) AS late30 "
+            "FROM flights WHERE airline = :airline AND direction = :direction "
+            "AND is_cargo = :cargo AND service_date >= :since",
+            airline=airline, direction=direction, cargo=is_cargo, since=since())[0]
+
+    def usual_chance(stats, airline, direction, is_cargo):
+        typical = query(TYPICAL, airline=airline, direction=direction,
+                        cargo=is_cargo, since=since())[0]
+        return base_chance(
+            (stats["late30"], stats["counted"]),
+            (typical["airline_late30"], typical["airline_counted"]),
+            (typical["late30"], typical["counted"]))
+
+    def today_entries(number, wanted):
+        """The flight on today's board: {(direction, is_cargo): entries}."""
+        found = {}
+        if live_feed is None:
+            return found
+        today = datetime.now(HKT).date().isoformat()
+        for direction, is_cargo in wanted:
+            try:
+                data = live_feed.get(today, FEED_NAMES[(direction, is_cargo)])[0]
+            except OSError:
+                continue  # the past records are still worth showing
+            entries = [e for e in find(data, number)
+                       if direction != "arrival" or e["places"] != ["HKG"]]
+            if entries:
+                found[(direction, is_cargo)] = entries
+        return found
+
+    def named(result, number):
+        # The number typed can be a codeshare: another airline's number for this flight.
+        if normalise(result["flight_no"]) != number:
+            result["redirected_from"] = " ".join(split(number))
+        return result
+
+    def from_board(number, direction, is_cargo, entries):
+        """A result for a flight that the past records don't have."""
+        today = datetime.now(HKT).date().isoformat()
+        entry = next((e for e in entries if e["date"] == today), entries[-1])
+        stats = summarise([])
+        return named({
+            "direction": direction,
+            "cargo": is_cargo,
+            "flight_no": entry["flight_no"],
+            "stops": [label(code, airports) for code in entry["places"]],
+            "scheduled": entry["scheduled"],
+            "stats": stats,
+            "airline": {"code": entry["airline"],
+                        **airline_record(entry["airline"], direction, is_cargo)},
+            "chance": usual_chance(stats, entry["airline"], direction, is_cargo),
+            "incoming": None,
+            "flown_out": None,
+        }, number)
+
+    def look_up(number):
+        """Everything a search shows, or None if the flight is unknown."""
         rows = without_suffixes(query(FLIGHT_ROWS, numbers=variants(number), since=since()))
         # An "arrival from Hong Kong" is a flight that turned back, not an arrival
         # anyone would look up.
         rows = [r for r in rows if r["direction"] != "arrival" or r["places"] != ["HKG"]]
-        if not rows:
-            airline, digits = split(number)
-            known = {r["number"]: r for r in query(
-                NEARBY_NUMBERS, start=airline + "%", end="%" + digits, since=since())}
-            offers = []
-            for near in suggestions(number, {n: r["records"] for n, r in known.items()},
-                                    {n: r["last_flown"] for n, r in known.items()}):
-                code, rest = split(near)
-                way = "to" if known[near]["direction"] == "departure" else "from"
-                cities = route(known[near]["place"].split(", "), known[near]["direction"], airports)
-                offers.append({"number": f"{code} {rest}", "place": f"{way} {cities}"})
-            return jsonify(error="not_found", suggestions=offers), 404
-
         # Departures, arrivals, passenger and cargo are never mixed together.
         groups = {}
         for row in rows:
             groups.setdefault((row["direction"], row["is_cargo"]), []).append(row)
 
-        results = []
+        # The past records can miss what is happening today: a new flight, or a
+        # number now running the other way. So look on today's board for what they
+        # lack. A direction with no timed flight (only cancellations) counts as lacking.
+        known = {key for key, group in groups.items() if summarise(group)["counted"]}
+        # Cargo boards only for numbers with cargo records: a mistyped number would
+        # otherwise wait on all four.
+        kinds = {cargo for _, cargo in groups} or {False}
+        wanted = [key for key in FEED_NAMES if key not in known and key[1] in kinds]
+        board = today_entries(number, wanted)
+        if board:
+            # An empty record that isn't running today would only confuse.
+            groups = {key: group for key, group in groups.items() if key in known or key in board}
+        if not groups and not board:
+            return None
+
+        results = [from_board(number, *key, entries)
+                   for key, entries in board.items() if key not in groups]
         for (direction, is_cargo), group in sorted(groups.items(), key=lambda g_: -len(g_[1])):
             latest = group[-1]
             result = {
@@ -189,23 +266,10 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
                 "airline": None,
             }
             if result["stats"]["counted"] < FEW:
-                total = query(
-                    "SELECT count(delay_minutes) AS counted, "
-                    "count(*) FILTER (WHERE delay_minutes >= 30) AS late30 "
-                    "FROM flights WHERE airline = :airline AND direction = :direction "
-                    "AND is_cargo = :cargo AND service_date >= :since",
-                    airline=latest["airline"], direction=direction,
-                    cargo=is_cargo, since=since())[0]
-                result["airline"] = {"code": latest["airline"], **total}
-            # The number typed can be a codeshare: another airline's number for this flight.
-            if normalise(latest["flight_no"]) != number:
-                result["redirected_from"] = " ".join(split(number))
-            typical = query(TYPICAL, airline=latest["airline"], direction=direction,
-                            cargo=is_cargo, since=since())[0]
-            result["chance"] = base_chance(
-                (result["stats"]["late30"], result["stats"]["counted"]),
-                (typical["airline_late30"], typical["airline_counted"]),
-                (typical["late30"], typical["counted"]))
+                result["airline"] = {"code": latest["airline"],
+                                     **airline_record(latest["airline"], direction, is_cargo)}
+            named(result, number)
+            result["chance"] = usual_chance(result["stats"], latest["airline"], direction, is_cargo)
             result["incoming"] = None
             code = latest["flight_no"].split()[0]
             # No incoming flight is guessed for Hong Kong's airlines, so don't load
@@ -253,7 +317,27 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         for result in results:
             if result["cargo"] in joined:
                 result["leg"] = 1 if result["direction"] == "arrival" else 2
-        return jsonify(number=number, results=results, through=headings)
+        return {"number": number, "results": results, "through": headings}
+
+    @app.get("/api/flight")
+    def flight():
+        number = read_number(request.args.get("number", ""))
+        if not number:
+            return jsonify(error="format"), 400
+        found = look_up(number)
+        if found:
+            return jsonify(found)
+        airline, digits = split(number)
+        known = {r["number"]: r for r in query(
+            NEARBY_NUMBERS, start=airline + "%", end="%" + digits, since=since())}
+        offers = []
+        for near in suggestions(number, {n: r["records"] for n, r in known.items()},
+                                {n: r["last_flown"] for n, r in known.items()}):
+            code, rest = split(near)
+            way = "to" if known[near]["direction"] == "departure" else "from"
+            cities = route(known[near]["place"].split(", "), known[near]["direction"], airports)
+            offers.append({"number": f"{code} {rest}", "place": f"{way} {cities}"})
+        return jsonify(error="not_found", suggestions=offers), 404
 
     @app.get("/api/live")
     def live():
@@ -325,15 +409,46 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
                                  and not r["cancelled"])
         return jsonify(date=rows[0]["service_date"].isoformat(), **figures)
 
+    def from_a_robot():
+        """Is this an app fetching the page to draw a link preview?"""
+        return preview.ROBOTS.search(request.user_agent.string)
+
+    def with_tags(title=preview.NAME, description=preview.ABOUT):
+        page = (SITE / "index.html").read_text(encoding="utf-8")
+        return preview.add_tags(page, title, description)
+
+    def flight_preview(address):
+        """(title, description) for the address /flight/<address>."""
+        typed, part = re.fullmatch(r"(.*?)(?:/(from|to))?/*", address).groups()
+        number = read_number(typed)
+        found = look_up(number) if number else None
+        if not found:
+            return preview.NAME, preview.ABOUT
+        results = found["results"]
+        direction = {"from": "arrival", "to": "departure"}.get(part)
+        results = [r for r in results if r["direction"] == direction] or results
+        board = today_entries(number, {(r["direction"], r["cargo"]) for r in results})
+        return preview.describe(results, board, datetime.now(HKT).date())
+
     # Addresses the page gives itself. All are the same page, which reads them.
-    @app.get("/flight/<path:_number>")
-    @app.get("/rankings")
-    def shared(_number=None):
+    @app.get("/flight/<path:address>")
+    def shared_flight(address):
+        if from_a_robot():
+            try:
+                return with_tags(*flight_preview(address))
+            except Exception:       # a plain page beats an error page
+                app.logger.exception("link preview failed")
         return send_from_directory(SITE, "index.html")
 
     @app.get("/")
+    @app.get("/rankings")
+    def home():
+        if from_a_robot():
+            return with_tags()
+        return send_from_directory(SITE, "index.html")
+
     @app.get("/<path:path>")
-    def site(path="index.html"):
+    def site(path):
         return send_from_directory(SITE, path)
 
     return app

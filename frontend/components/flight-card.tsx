@@ -72,7 +72,9 @@ export function FlightCard({ flight, onPick }: Props) {
           </p>
           <Route stops={departure ? [HONG_KONG, ...flight.stops] : [...flight.stops, HONG_KONG]} />
           <p className="text-muted-foreground">
-            Latest scheduled {flight.direction} {flight.scheduled}.
+            {/* With no records at all, the time is from today's board. */}
+            {flight.stats.counted + flight.stats.cancelled ? "Latest scheduled" : "Scheduled"} {flight.direction}{" "}
+            {flight.scheduled}.
           </p>
         </FlightDetails>
       </CardContent>
@@ -113,6 +115,7 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
       direction={flight.direction}
       chance={flight.chance}
       fewRecords={airline !== null}
+      noRecords={stats.counted === 0}
       incoming={flight.incoming}
       live={live}
       inbound={inbound}
@@ -183,14 +186,21 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
       {airline ? (
         <div className="space-y-2">
           <p className="text-lg font-bold">
-            Only {stats.counted} records, too few to judge this flight.
+            {stats.counted === 0
+              ? "No past times for this flight yet."
+              : `Only ${stats.counted} ${stats.counted === 1 ? "record" : "records"}, too few to judge this flight.`}
           </p>
-          <p>
-            For comparison, all {airline.code} {flight.cargo ? "cargo" : "passenger"} {flight.direction}s were 30+
-            minutes late on {airline.late30} of {airline.counted} flights (
-            {percent(airline.late30, airline.counted)}).
-          </p>
-          <p className="text-sm text-muted-foreground">This is the airline&apos;s figure, not this flight&apos;s.</p>
+          {airline.counted > 0 && (
+            <>
+              <p>
+                {/* The two letters on the ticket ("UA"), not the three in the data. */}
+                For comparison, all {flight.flight_no.split(" ")[0]} {flight.cargo ? "cargo" : "passenger"}{" "}
+                {flight.direction}s were 30+ minutes late on {airline.late30} of {airline.counted} flights (
+                {percent(airline.late30, airline.counted)}).
+              </p>
+              <p className="text-sm text-muted-foreground">This is the airline&apos;s figure, not this flight&apos;s.</p>
+            </>
+          )}
         </div>
       ) : (
         <>
@@ -217,7 +227,9 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
         </>
       )}
 
-      {airline && stats.cancelled > 0 && <p>Listed as cancelled {stats.cancelled} times.</p>}
+      {airline && stats.cancelled > 0 && (
+        <p>Listed as cancelled {stats.cancelled === 1 ? "once" : `${stats.cancelled} times`}.</p>
+      )}
 
       {stats.recent.length > 0 && (
         <div>

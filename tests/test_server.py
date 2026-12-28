@@ -172,6 +172,80 @@ class SharedAddressTest(unittest.TestCase):
                     self.assertEqual(reply.status_code, 404)
 
 
+class Board:
+    """Stands in for the airport's feed: one flight, on one of the four boards."""
+
+    def __init__(self, feed="passenger-departures", status="Est at 17:30"):
+        self.feed, self.status, self.asked = feed, status, []
+
+    def get(self, day, feed):
+        self.asked.append(feed)
+        flight = {"time": "13:15", "status": self.status, "destination": ["SFO"],
+                  "flight": [{"no": "XX 101", "airline": "XXX"}]}
+        return ([{"date": day, "list": [flight]}] if feed == self.feed else []), "17:00", "17:00"
+
+
+def searching(rows, board, url="/api/flight?number=XX101", **headers):
+    def query(sql, **params):
+        if "number_normalised = ANY" in sql:
+            return rows
+        if "airline_late30" in sql:
+            return [{"counted": 500, "late30": 40, "airline_counted": 50, "airline_late30": 5}]
+        if "n.number_normalised LIKE" in sql or "flight_no LIKE" in sql or "ANY(:numbers)" in sql:
+            return []
+        return [{"counted": 50, "late30": 5}]
+    return create_app(query, live_feed=board).test_client().get(url, headers=headers)
+
+
+@unittest.skipIf(create_app is None, "Flask not installed")
+class TodaysBoardTest(unittest.TestCase):
+    def test_a_direction_the_records_lack_is_checked(self):
+        cancelled = row(1, None, direction="arrival", cancelled=True)
+        results = searching([cancelled], Board()).get_json()["results"]
+        self.assertEqual([(r["direction"], r["scheduled"]) for r in results], [("departure", "13:15")])
+        self.assertEqual((results[0]["stats"]["counted"], results[0]["airline"]["code"]), (0, "XXX"))
+
+    def test_a_flight_with_no_records_is_found_on_the_board(self):
+        reply = searching([], Board())
+        self.assertEqual((reply.status_code, reply.get_json()["results"][0]["flight_no"]), (200, "XX 101"))
+        self.assertEqual(searching([], Board(feed="none")).status_code, 404)
+
+    def test_a_usual_search_asks_for_one_board_at_most(self):
+        board = Board(feed="none")
+        searching([row(1, 0)], board)
+        self.assertEqual(board.asked, ["passenger-arrivals"])
+
+    def test_an_unknown_number_is_not_looked_for_among_cargo(self):
+        board = Board(feed="none")
+        searching([], board)
+        self.assertEqual(board.asked, ["passenger-departures", "passenger-arrivals"])
+
+
+@unittest.skipIf(create_app is None, "Flask not installed")
+class LinkPreviewTest(unittest.TestCase):
+    PAGE = "<head><title>HKG Delay Board</title></head>"
+
+    def fetch(self, agent, rows=(), board=None):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "index.html").write_text(self.PAGE, encoding="utf-8")
+            with patch("app.server.SITE", Path(folder)):
+                with searching(list(rows), board or Board(), "/flight/XX101", **{"User-Agent": agent}) as reply:
+                    return reply.get_data(as_text=True)
+
+    def test_a_robot_is_told_the_news(self):
+        page = self.fetch("WhatsApp/2.23")
+        self.assertIn("<title>XX 101: 4 h 15 min late on ", page)
+        self.assertIn('property="og:description" content="Leaving Hong Kong for ', page)
+
+    def test_a_person_gets_the_plain_page(self):
+        self.assertEqual(self.fetch("Mozilla/5.0"), self.PAGE)
+
+    def test_on_time_today_shows_the_record(self):
+        rows = [row(d, 90 if d < 5 else 0) for d in range(20)]
+        page = self.fetch("facebookexternalhit/1.1", rows, Board(status="Dep 13:20"))
+        self.assertIn("<title>XX 101: 30+ min late 25% of the time</title>", page)
+
+
 class DatabaseTest(unittest.TestCase):
     def test_a_request_runs_in_one_transaction(self):
         ran = []

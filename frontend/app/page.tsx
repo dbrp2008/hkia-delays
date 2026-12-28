@@ -43,6 +43,13 @@ export default function Page() {
       .catch(() => setSummary(null)) // the search still works without it
   }, [])
 
+  // The browser tab names what is on screen.
+  const onScreen = search.state === "found" ? search.flights[0].flight_no : ""
+  useEffect(() => {
+    const what = view === "rankings" ? "Rankings" : onScreen
+    document.title = what ? `${what} · HKG Delay Board` : "HKG Delay Board"
+  }, [view, onScreen])
+
   // fromAddress: the address asked for this search, so it is tidied, not added to.
   async function lookUp(typed: string, asked: Part = "", fromAddress = false) {
     if (!typed.trim()) return
@@ -238,7 +245,8 @@ export default function Page() {
             </h2>
             {summary.pending > 0 && (
               <p className="mb-3 text-sm text-amber-text">
-                Still updating: {summary.pending} flights have no final time yet, so late ones may be missing.
+                Still updating: {summary.pending} {summary.pending === 1 ? "flight has" : "flights have"} no final time
+                yet, so late ones may be missing.
               </p>
             )}
             <div className="grid gap-3 min-[20rem]:grid-cols-2 sm:grid-cols-4">

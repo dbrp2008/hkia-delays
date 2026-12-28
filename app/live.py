@@ -112,5 +112,7 @@ def find(data, number):
                 found.append({"date": block["date"], "scheduled": flight["time"],
                               "callsign": code + plain(operator["no"]).split()[-1].lstrip("0") if code else "",
                               "places": flight.get("origin") or flight.get("destination") or [],
+                              # Who flies it, which may not be the number asked for.
+                              "flight_no": plain(operator["no"]), "airline": code,
                               **describe(block["date"], flight["time"], flight.get("status"))})
     return sorted(found, key=lambda f: (f["date"], f["scheduled"]))

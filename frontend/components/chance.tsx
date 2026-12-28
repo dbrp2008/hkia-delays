@@ -8,6 +8,7 @@ type Props = {
   direction: "departure" | "arrival"
   chance: number // from past records alone
   fewRecords: boolean
+  noRecords: boolean // not one past time for this flight
   incoming: Incoming | null
   live: Live | "failed" | null // this flight
   inbound: Live | "failed" | null // the flight that brings its plane
@@ -77,13 +78,22 @@ export function coveredEntry(
   return next.minutes >= 30 || (direction === "arrival" && airborne) ? next : undefined
 }
 
-// Its next flight is 30+ minutes late: the airport says so, or its time has passed.
-export function runningLate(live: Live | "failed" | null) {
-  if (!live || live === "failed") return false
+// The tag for a part that is 30+ minutes late, or null. It is about the next
+// flight (the airport says so, or its time has passed), or else today's, now gone.
+export function lateTag(live: Live | "failed" | null, direction: string) {
+  if (!live || live === "failed") return null
   const next = nextFlight(live)
-  if (!next) return false
-  if (next.state === "expected") return (next.minutes ?? 0) >= 30
-  return minutesBetween(`${next.date}T${next.scheduled}`, `${live.today}T${live.checked}`) >= 30
+  if (next) {
+    const late =
+      next.state === "expected"
+        ? (next.minutes ?? 0)
+        : minutesBetween(`${next.date}T${next.scheduled}`, `${live.today}T${live.checked}`)
+    return late >= 30 ? "Delayed" : null
+  }
+  const wasLate = live.flights.some(
+    (f) => f.date === live.today && GONE.includes(f.state) && (f.arrival_minutes ?? 0) >= 30,
+  )
+  return wasLate ? (direction === "departure" ? "Left late" : "Arrived late") : null
 }
 
 // For a number that lands and carries on: true once the plane for the next
@@ -96,7 +106,11 @@ export function firstPartLanded(
 ) {
   if (!arrival || arrival === "failed" || !departure || departure === "failed") return false
   const next = nextFlight(departure)
-  if (!next) return false
+  // Today's departure has gone and no arrival is still to come: it is the news.
+  if (!next) {
+    const gone = departure.flights.some((f) => f.date === departure.today && GONE.includes(f.state))
+    return gone && !nextFlight(arrival)
+  }
   // A plane that stays overnight arrives the day before it leaves.
   const day = new Date(`${next.date}T00:00:00Z`)
   if (arrives > departs) day.setUTCDate(day.getUTCDate() - 1)
@@ -143,14 +157,16 @@ const LEVELS = [
   },
 ]
 
-export function Chance({ direction, chance, fewRecords, incoming, live, inbound, airborne, position }: Props) {
+export function Chance({ direction, chance, fewRecords, noRecords, incoming, live, inbound, airborne, position }: Props) {
   const departure = direction === "departure"
   let shown = chance // the number the box is about
   let delayed = false // already late, so there is nothing left to estimate
   let expected: Entry | null = null // set when an arrival in the air has a time from the airport
-  let note = fewRecords
-    ? "An estimate from past flights. This one has few records, so it leans on the airline's."
-    : "An estimate from this flight's past record."
+  let note = noRecords
+    ? "An estimate from the airline's flights. We have no past times for this one."
+    : fewRecords
+      ? "An estimate from past flights. This one has few records, so it leans on the airline's."
+      : "An estimate from this flight's past record."
 
   const board = live && live !== "failed" ? live : null
   const next = board ? nextFlight(board) : undefined
@@ -246,7 +262,9 @@ export function Chance({ direction, chance, fewRecords, incoming, live, inbound,
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
           {note}
-          {fewRecords && " It has few records, so this leans on the airline's."}
+          {noRecords
+            ? " We have no past times for it, so this goes by the airline's."
+            : fewRecords && " It has few records, so this leans on the airline's."}
         </p>
       </div>
     )
