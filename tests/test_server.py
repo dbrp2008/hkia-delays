@@ -158,13 +158,20 @@ class RankingsEndpointTest(unittest.TestCase):
         self.assertEqual(self.get("luck").status_code, 400)
 
 
+class NoWarnings:
+    """Stands in for the Observatory, so opening the home page asks nobody."""
+
+    def refresh_soon(self):
+        pass
+
+
 @unittest.skipIf(create_app is None, "Flask not installed")
 class SharedAddressTest(unittest.TestCase):
     def test_a_flight_address_opens_the_page(self):
         with tempfile.TemporaryDirectory() as folder:     # stands in for the built page
             Path(folder, "index.html").write_text("the page", encoding="utf-8")
             with patch("app.server.SITE", Path(folder)):
-                client = create_app(query=None).test_client()
+                client = create_app(query=None, warnings=NoWarnings()).test_client()
                 for address in ("/", "/flight/EK383", "/flight/UA821/to", "/rankings"):
                     with self.subTest(address=address), client.get(address) as reply:
                         self.assertEqual((reply.status_code, reply.get_data()), (200, b"the page"))
@@ -210,10 +217,12 @@ class TodaysBoardTest(unittest.TestCase):
         self.assertEqual((reply.status_code, reply.get_json()["results"][0]["flight_no"]), (200, "XX 101"))
         self.assertEqual(searching([], Board(feed="none")).status_code, 404)
 
-    def test_every_board_the_records_lack_is_checked(self):
-        board = Board(feed="none")
-        searching([row(1, 0)], board)          # passenger departures are on record
-        self.assertEqual(sorted(board.asked), ["cargo-arrivals", "cargo-departures", "passenger-arrivals"])
+    def test_all_boards_are_read_but_records_come_first(self):
+        board = Board()                        # lists it among passenger departures
+        results = searching([row(1, 0)], board).get_json()["results"]
+        self.assertEqual(sorted(board.asked),
+                         ["cargo-arrivals", "cargo-departures", "passenger-arrivals", "passenger-departures"])
+        self.assertEqual([(r["scheduled"], r["stats"]["counted"]) for r in results], [("10:00", 1)])
 
     def test_a_cargo_flight_with_no_records_is_found(self):
         for rows in ([], [row(1, 0)]):
@@ -244,6 +253,28 @@ class LinkPreviewTest(unittest.TestCase):
         rows = [row(d, 90 if d < 5 else 0) for d in range(20)]
         page = self.fetch("facebookexternalhit/1.1", rows, Board(status="Dep 13:20"))
         self.assertIn("<title>XX 101: 30+ min late 25% of the time</title>", page)
+
+
+@unittest.skipIf(create_app is None, "Flask not installed")
+class NumbersTest(unittest.TestCase):
+    def test_the_list_is_in_offering_order_and_read_once(self):
+        asked = []
+
+        def query(sql, **params):
+            asked.append(sql)
+            return [{"number": n, "records": records, "own": own, "place": "LAX", "direction": direction}
+                    for n, records, own, direction in [("YY9", 80, False, "departure"), ("XX101", 5, True, "arrival"),
+                                                       ("XX20", 50, True, "departure")]]
+
+        client = create_app(query).test_client()
+        reply = client.get("/api/numbers").get_json()
+        self.assertEqual(reply["codes"]["CPA"], "CX")
+        found = reply["numbers"]
+        self.assertEqual([number for number, _ in found], ["XX 20", "XX 101", "YY 9"])
+        self.assertTrue(found[0][1].startswith("to "))
+        self.assertTrue(found[1][1].startswith("from "))
+        client.get("/api/numbers")
+        self.assertEqual(len(asked), 1)
 
 
 @unittest.skipIf(create_app is None, "Flask not installed")

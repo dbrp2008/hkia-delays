@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { Flaps, useIdleFlips } from "@/components/flaps"
 import { FlightCard, type Flight } from "@/components/flight-card"
+import { FlightSearch, matches, useNumbers } from "@/components/flight-search"
 import { LiveOffNotice } from "@/components/live-off-notice"
 import { Rankings } from "@/components/rankings"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -12,7 +13,6 @@ import { Stat } from "@/components/stat"
 import { WarningBanner } from "@/components/warning-banner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { compact, flightAddress, go, readAddress, type Part, type View } from "@/lib/address"
 
 type Summary = { date: string; counted: number; late15: number; late30: number; cancelled: number; pending: number }
@@ -32,6 +32,7 @@ export default function Page() {
   const [text, setText] = useState("")
   const [search, setSearch] = useState<Search>({ state: "idle" })
   const [summary, setSummary] = useState<Summary | null>(null)
+  const [known, loadNumbers] = useNumbers() // for suggestions
   useIdleFlips()
   const latest = useRef(0) // so a slow reply can't replace a newer search
   const shown = useRef("") // the flight on the search tab, "" if there is none
@@ -76,8 +77,10 @@ export default function Page() {
         }
         setSearch({ state: "found", flights: data.results, through: data.through })
       } else if (reply.status === 404) setSearch({ state: "not_found", typed, suggestions: data.suggestions })
-      else if (reply.status === 400) setSearch({ state: "format", typed })
-      else setSearch({ state: "error" })
+      else if (reply.status === 400) {
+        loadNumbers() // to offer the flights it could be the start of
+        setSearch({ state: "format", typed })
+      } else setSearch({ state: "error" })
     } catch {
       if (mine === latest.current) setSearch({ state: "error" })
     }
@@ -174,12 +177,15 @@ export default function Page() {
           lookUp(text)
         }}
       >
-        <Input
-          aria-label="Flight number"
-          placeholder="EK 383"
+        <FlightSearch
           value={text}
-          onChange={(event) => setText(event.target.value)}
-          className="h-14 min-w-0 flex-1 basis-64 font-mono text-xl font-bold uppercase md:text-xl"
+          known={known}
+          onFocus={loadNumbers}
+          onChange={setText}
+          onPick={(number) => {
+            setText(number)
+            lookUp(number)
+          }}
         />
         <Button type="submit" className="h-14 bg-amber px-8 text-base font-bold text-black hover:bg-amber/90">
           Check flight
@@ -193,7 +199,23 @@ export default function Page() {
         {search.state === "loading" && <p className="text-muted-foreground">Checking the board...</p>}
         {search.state === "error" && <p className="text-late-text">Something went wrong. Try again in a minute.</p>}
         {search.state === "format" && (
-          <p>&quot;{search.typed}&quot; isn&apos;t a flight number. Type an airline code and numbers, such as EK 383.</p>
+          <div className="space-y-3">
+            <p>&quot;{search.typed}&quot; isn&apos;t a flight number. Type an airline code and numbers, such as EK 383.</p>
+            {matches(search.typed, known).map(([number, place]) => (
+              <Button
+                key={number}
+                variant="outline"
+                className="mr-2 h-auto min-h-10 whitespace-normal"
+                onClick={() => {
+                  setText(number)
+                  lookUp(number)
+                }}
+              >
+                <span className="font-mono font-bold text-amber-text">{number}</span>
+                {place}
+              </Button>
+            ))}
+          </div>
         )}
         {search.state === "not_found" && (
           <Card className="rise">

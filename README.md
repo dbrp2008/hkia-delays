@@ -7,6 +7,7 @@ A web app that shows how often a flight to or from Hong Kong International Airpo
 ## What it does
 
 - Search a flight number to see how often it was 15+ and 30+ minutes late in the last 3 months, with cancellations counted separately.
+- Suggests matching flight numbers as you type, so half a number such as "QF" is enough.
 - Gives each search its own address, such as `/flight/EK383`, so a result can be sent to someone. For a stopover flight, `/flight/UA821/to` opens on one part.
 - With live status on, also finds flights on today's board that the past records don't have, and a flight's link shows its news in apps such as WhatsApp.
 - Keeps departures and arrivals, and passenger and cargo flights, apart.

@@ -4,6 +4,7 @@ Run from the project folder:  python -m app.server
 """
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -23,13 +24,14 @@ from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
 from app.position import PositionFeed, track
 from app.returns import candidates, flown_out
-from app.suggest import split, suggestions
+from app.suggest import for_typing, split, suggestions
 from app.stats import FEW, MIN_RANKED, rank, summarise
 from app.warnings_hko import Warnings
 from collect import DAYS_BACK, HKT
 
 SITE = Path(__file__).resolve().parent.parent / "frontend" / "out"
 SLOW_SECONDS = 2    # a request that takes this long is written to the log
+LIST_SECONDS = 3600 # how long the list of flight numbers is reused
 
 # "IN", not a join: one flight can be saved under "UA878" and "UA878D", and must
 # still be counted once.
@@ -73,6 +75,20 @@ NEARBY_NUMBERS = r"""
     FROM flight_numbers n JOIN flights f ON f.id = n.flight_id
     WHERE (n.number_normalised LIKE :start OR n.number_normalised LIKE :end)
           AND f.service_date >= :since
+    GROUP BY 1
+"""
+
+
+# Every number on record, with its city, for the suggestions shown while typing.
+# "own" is false for a number only ever sold on another airline's flight.
+KNOWN_NUMBERS = r"""
+    SELECT regexp_replace(n.number_normalised, '([0-9])[A-Z]$', '\1') AS number,
+           count(DISTINCT f.id) AS records,
+           bool_or(n.number_normalised = replace(f.flight_no, ' ', '')) AS own,
+           (array_agg(array_to_string(f.places, ', ') ORDER BY f.direction = 'departure' DESC, f.service_date DESC))[1] AS place,
+           (array_agg(f.direction ORDER BY f.direction = 'departure' DESC, f.service_date DESC))[1] AS direction
+    FROM flight_numbers n JOIN flights f ON f.id = n.flight_id
+    WHERE f.service_date >= :since AND NOT (f.direction = 'arrival' AND f.places = ARRAY['HKG'])
     GROUP BY 1
 """
 
@@ -161,6 +177,9 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             app.logger.warning("slow: %s took %.1f s", request.full_path, seconds)
         return response
 
+    listed = {"until": 0.0, "numbers": []}     # the list behind /api/numbers
+    listing = threading.Lock()
+
     def since():
         # The page says "last 3 months", so older rows are not counted.
         return datetime.now(HKT).date() - timedelta(days=DAYS_BACK)
@@ -189,15 +208,22 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             (typical["airline_late30"], typical["airline_counted"]),
             (typical["late30"], typical["counted"]))
 
-    def today_entries(number, wanted):
+    readers = ThreadPoolExecutor(max_workers=8)     # for reading today's boards
+
+    def ask_boards(wanted):
+        """Start reading today's boards, without waiting for them.
+
+        They are read at the same time as each other, so four take about as long
+        as one, and the caller can ask the database in the meantime.
+        """
+        if live_feed is None:
+            return {}
+        today = datetime.now(HKT).date().isoformat()
+        return {key: readers.submit(live_feed.get, today, FEED_NAMES[key]) for key in wanted}
+
+    def today_entries(number, replies):
         """The flight on today's board: {(direction, is_cargo): entries}."""
         found = {}
-        if live_feed is None:
-            return found
-        today = datetime.now(HKT).date().isoformat()
-        # Ask for the boards at the same time, so four take about as long as one.
-        with ThreadPoolExecutor(max_workers=len(FEED_NAMES)) as pool:
-            replies = {key: pool.submit(live_feed.get, today, FEED_NAMES[key]) for key in wanted}
         for (direction, is_cargo), reply in replies.items():
             try:
                 data = reply.result()[0]
@@ -235,6 +261,10 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
 
     def look_up(number):
         """Everything a search shows, or None if the flight is unknown."""
+        # Which boards will be needed depends on the records, but waiting to find
+        # out would add the airport's time to the database's. The page asks for
+        # the others straight afterwards anyway, and they are then ready.
+        asked = ask_boards(FEED_NAMES)
         rows = without_suffixes(query(FLIGHT_ROWS, numbers=variants(number), since=since()))
         # An "arrival from Hong Kong" is a flight that turned back, not an arrival
         # anyone would look up.
@@ -248,7 +278,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         # number now running the other way. So look on today's board for what they
         # lack. A direction with no timed flight (only cancellations) counts as lacking.
         known = {key for key, group in groups.items() if summarise(group)["counted"]}
-        board = today_entries(number, [key for key in FEED_NAMES if key not in known])
+        board = today_entries(number, {key: reply for key, reply in asked.items() if key not in known})
         if board:
             # An empty record that isn't running today would only confuse.
             groups = {key: group for key, group in groups.items() if key in known or key in board}
@@ -340,6 +370,23 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             cities = route(known[near]["place"].split(", "), known[near]["direction"], airports)
             offers.append({"number": f"{code} {rest}", "place": f"{way} {cities}"})
         return jsonify(error="not_found", suggestions=offers), 404
+
+    # The whole list is sent once and filtered in the browser, so that typing never
+    # waits for the database.
+    @app.get("/api/numbers")
+    def numbers():
+        with listing:
+            if monotonic() >= listed["until"]:
+                found = []
+                for row in for_typing(query(KNOWN_NUMBERS, since=since())):
+                    way = "to" if row["direction"] == "departure" else "from"
+                    cities = route(row["place"].split(", "), row["direction"], airports)
+                    found.append([" ".join(split(row["number"])), f"{way} {cities}"])
+                listed.update(until=monotonic() + LIST_SECONDS, numbers=found)
+        # The codes let "CPA5" be matched the same way as "CX5".
+        reply = jsonify(numbers=listed["numbers"], codes=airline_codes)
+        reply.cache_control.max_age = LIST_SECONDS
+        return reply
 
     @app.get("/api/live")
     def live():
@@ -437,7 +484,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         results = found["results"]
         direction = {"from": "arrival", "to": "departure"}.get(part)
         results = [r for r in results if r["direction"] == direction] or results
-        board = today_entries(number, {(r["direction"], r["cargo"]) for r in results})
+        board = today_entries(number, ask_boards({(r["direction"], r["cargo"]) for r in results}))
         return preview.describe(results, board, datetime.now(HKT).date(), live=live_feed is not None)
 
     # Addresses the page gives itself. All are the same page, which reads them.
@@ -455,6 +502,9 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
     def home():
         if from_a_robot():
             return with_tags()
+        # A timer visits "/" every few minutes to keep the server awake. That also
+        # keeps the weather warnings fresh, so visitors don't wait for them.
+        warnings.refresh_soon()
         return send_from_directory(SITE, "index.html")
 
     @app.get("/<path:path>")

@@ -18,6 +18,18 @@ def one_off(a, b):
     return len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 1
 
 
+def for_typing(rows):
+    """Put known numbers in the order to offer them while someone is typing.
+
+    rows: dicts with number, records and own. An airline's own flights come
+    first, then the numbers with the most flights. The browser keeps this order.
+    """
+    def order(row):
+        code, digits = split(row["number"])
+        return (not row["own"], -row["records"], code, int(digits))
+    return sorted((row for row in rows if split(row["number"])), key=order)
+
+
 def suggestions(typed, records, last_flown=None):
     """Pick likely flight numbers, best first.
 

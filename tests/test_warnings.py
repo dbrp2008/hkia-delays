@@ -38,8 +38,17 @@ class WarningsTest(unittest.TestCase):
         warnings.current()
         self.assertEqual(len(warnings.current()), 2)
         self.assertEqual(len(calls), 1)
-        now[0] = 301
+        now[0] = 901                        # too old to show while asking again
         self.assertIsNone(warnings.current())
+
+    def test_a_recent_copy_is_shown_while_a_new_one_is_fetched(self):
+        replies, now = [SAMPLE, {}], [0]
+        warnings = Warnings(fetcher=lambda: replies.pop(0), clock=lambda: now[0])
+        warnings.current()
+        now[0] = 301
+        self.assertEqual(len(warnings.current()), 2)    # the old copy, without waiting
+        warnings.refreshing.join()
+        self.assertEqual(warnings.current(), [])
 
 
 if __name__ == "__main__":

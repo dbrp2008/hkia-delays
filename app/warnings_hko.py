@@ -6,6 +6,7 @@ from urllib.request import Request, urlopen
 
 URL = "https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=en"
 KEEP_SECONDS = 300      # reuse one reply for 5 minutes
+USABLE_SECONDS = 900    # an older reply is shown this long while a new one is fetched
 RETRY_SECONDS = 60      # after a failure, wait before asking again
 
 # The warnings that can disrupt flights: typhoon, rainstorm, thunderstorm.
@@ -48,14 +49,33 @@ class Warnings:
         self.fetcher = fetcher
         self.clock = clock
         self.expires = 0
+        self.fetched = None             # when self.found was read
         self.found = None               # None means HKO could not be read
         self.lock = threading.Lock()
+        self.refreshing = None          # the thread fetching a new copy, if any
 
     def current(self):
+        """The warnings in force. Only waits for HKO if there is no recent copy."""
+        found = self.found      # kept, as the new copy can arrive at any moment
+        if found is None or self.clock() - self.fetched >= USABLE_SECONDS:
+            return self.fetch_if_due()
+        self.refresh_soon()
+        return found
+
+    def refresh_soon(self):
+        """Fetch a new copy in the background, if one is due."""
+        due = self.clock() >= self.expires
+        if due and not (self.refreshing and self.refreshing.is_alive()):
+            self.refreshing = threading.Thread(target=self.fetch_if_due, daemon=True)
+            self.refreshing.start()
+
+    def fetch_if_due(self):
         with self.lock:
             if self.clock() >= self.expires:
                 try:
-                    self.found = in_force(self.fetcher())
+                    found = in_force(self.fetcher())
+                    self.fetched = self.clock()     # set first: current() reads both
+                    self.found = found
                 except (OSError, ValueError, KeyError, AttributeError):
                     self.found = None
                 self.expires = self.clock() + (RETRY_SECONDS if self.found is None else KEEP_SECONDS)
