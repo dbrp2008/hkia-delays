@@ -7,6 +7,7 @@ import json
 import os
 import ssl
 from datetime import datetime, timedelta
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -91,6 +92,16 @@ def save(connection, flights):
         print(f"sent {min(start + BATCH, len(records))} of {len(records)}")
 
 
+@cache
+def encryption_settings():
+    """The settings for an encrypted connection, made once and then shared.
+
+    Making them reads the computer's list of trusted certificates. That is slow
+    on a small server, and the app opens a new connection for each request.
+    """
+    return ssl.create_default_context()
+
+
 def connect(url):
     """Open an encrypted connection from a postgresql://... address."""
     import pg8000.native   # written in pure Python, so there is no DLL to load
@@ -100,7 +111,7 @@ def connect(url):
         user=unquote(parts.username), password=unquote(parts.password),
         host=parts.hostname, port=parts.port or 5432,
         database=parts.path.lstrip("/"),
-        ssl_context=ssl.create_default_context())
+        ssl_context=encryption_settings())
 
 
 def main():

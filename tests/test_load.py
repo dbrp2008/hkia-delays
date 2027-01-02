@@ -1,8 +1,15 @@
+import ssl
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 from app.flight_number import normalise, plain, variants
-from app.load import COLUMNS, flight_row
+from app.load import COLUMNS, connect, flight_row
+
+try:
+    import pg8000.native
+except ImportError:
+    pg8000 = None
 
 
 class NormaliseTest(unittest.TestCase):
@@ -30,6 +37,17 @@ class NormaliseTest(unittest.TestCase):
         for text in ("", "hello", "123", "CX883/884", "CX883 & QF", "2026-12-27"):
             with self.subTest(text=text):
                 self.assertIsNone(normalise(text))
+
+
+@unittest.skipIf(pg8000 is None, "pg8000 not installed")
+class ConnectTest(unittest.TestCase):
+    def test_connections_share_settings_that_check_the_certificate(self):
+        with patch("pg8000.native.Connection") as made:
+            for _ in range(2):
+                connect("postgresql://name:word@db.example/flights")
+        first, second = [call.kwargs["ssl_context"] for call in made.call_args_list]
+        self.assertIs(first, second)
+        self.assertEqual((first.verify_mode, first.check_hostname), (ssl.CERT_REQUIRED, True))
 
 
 class FlightRowTest(unittest.TestCase):
