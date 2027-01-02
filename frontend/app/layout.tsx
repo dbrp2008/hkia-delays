@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { JetBrains_Mono, Space_Grotesk } from "next/font/google"
 
 import "./globals.css"
+import { UpdateBanner } from "@/components/update-banner"
 import { cn } from "@/lib/utils"
 
 const sans = Space_Grotesk({ subsets: ["latin"], variable: "--font-sans" })
@@ -27,7 +28,10 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <UpdateBanner />
+        {children}
+      </body>
     </html>
   )
 }

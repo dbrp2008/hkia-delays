@@ -165,6 +165,38 @@
 .flap-big { --flap-w: clamp(40px, 4.6cqw, 66px); --flap-h: calc(var(--flap-w) * 1.5); --flap-s: calc(var(--flap-w) * 0.9); }
 .flap-long { --flap-w: clamp(26px, 3cqw, 46px); --flap-h: calc(var(--flap-w) * 1.6); --flap-s: calc(var(--flap-w) * 0.95); }
 
+/* The strip saying what's new: amber on black like a train sign, and darker amber
+   on white in light mode. */
+.news {
+  display: flex;
+  background: var(--card);
+  color: var(--amber-text);
+  border-bottom: 1px solid var(--border);
+  font: 700 13px / 1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dark .news { background: #000; }
+.news-tag { display: flex; flex: none; align-items: center; background: #ffc22e; color: #000; padding: 0 12px; }
+.news-window { position: relative; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; padding: 8px 0; }
+.news-list { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.news-track { display: inline-flex; animation: news 30s linear infinite; }
+.news-round { display: inline-flex; }
+.news-item { padding-right: 28px; }
+.news-item::after { content: "\25C6"; padding-left: 28px; opacity: 0.55; }
+@keyframes news { to { transform: translateX(-50%); } }
+.news button { flex: none; padding: 0 14px; cursor: pointer; }
+.news button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.news-paused .news-track { animation-play-state: paused; }
+/* Only with a mouse: on a phone a tap counts as hovering and would leave it stuck. */
+@media (hover: hover) { .news:hover .news-track { animation-play-state: paused; } }
+/* Nothing moves for people who ask for that. They see the plain list. */
+@media (prefers-reduced-motion: reduce) {
+  .news-window { white-space: normal; padding: 7px 12px; line-height: 1.5; }
+  .news-list { position: static; width: auto; height: auto; clip-path: none; }
+  .news-track, .news button { display: none; }
+}
+
 /* Used for a moment by the light/dark button. */
 .theme-switching * { transition: none !important; }
 
