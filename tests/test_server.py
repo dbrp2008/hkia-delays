@@ -306,8 +306,12 @@ class DatabaseTest(unittest.TestCase):
                 ran.append("closed")
 
         with patch("app.server.connect", return_value=Connection()), patch.dict(os.environ, {"DATABASE_URL": "x"}):
-            create_app().test_client().get("/api/rankings?direction=departure&cargo=false&sort=share")
+            app = create_app()
+            with self.assertLogs(app.logger) as logs:
+                app.test_client().get("/api/rankings?direction=departure&cargo=false&sort=share")
         self.assertEqual(ran, ["BEGIN", "SELECT", "ROLLBACK", "closed"])
+        # Connecting and querying are logged apart, so a slow one can be told from the other.
+        self.assertRegex(logs.output[0], r"database: /api/rankings\?.* connect [\d.]+ s, queries [\d.]+ s, close")
 
 
 if __name__ == "__main__":

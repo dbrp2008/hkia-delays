@@ -127,10 +127,18 @@ def database_query(sql, **params):
     pooler can send a query's text and its values to different database sessions,
     so that searches made at the same moment fail.
     """
-    if "db" not in g:
+    first = "db" not in g
+    if first:
+        started = monotonic()
         g.db = connect(os.environ["DATABASE_URL"].strip())
+        # Timed apart from the queries, to show which of the two is slow.
+        g.db_connect, g.db_queries = monotonic() - started, 0.0
+        g.db_for = request.full_path.rstrip("?")
+    started = monotonic()
+    if first:
         g.db.run("BEGIN READ ONLY")
     rows = g.db.run(sql, **params)
+    g.db_queries += monotonic() - started
     names = [column["name"] for column in g.db.columns]
     return [dict(zip(names, row)) for row in rows]
 
@@ -161,10 +169,13 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
     def close_database(_error):
         connection = g.pop("db", None)
         if connection is not None:
+            started = monotonic()
             try:
                 connection.run("ROLLBACK")     # nothing was written; this ends the transaction
             finally:
                 connection.close()
+                app.logger.warning("database: %s connect %.2f s, queries %.2f s, close %.2f s",
+                                   g.db_for, g.db_connect, g.db_queries, monotonic() - started)
 
     @app.before_request
     def start_clock():
