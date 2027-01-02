@@ -5,6 +5,8 @@ from datetime import date, time, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+from app.pool import ConnectionPool
+
 try:
     from app.server import create_app
 except ImportError:          # Flask is not installed for this Python
@@ -357,7 +359,10 @@ class StatusTest(unittest.TestCase):
 
 
 class DatabaseTest(unittest.TestCase):
-    def test_a_request_runs_in_one_transaction(self):
+    ADDRESS = "/api/rankings?direction=departure&cargo=false&sort=share"
+
+    def ask(self, fails=False):
+        """One request, to a server of its own. Returns what the connection was told."""
         ran = []
 
         class Connection:
@@ -365,18 +370,31 @@ class DatabaseTest(unittest.TestCase):
 
             def run(self, sql, **params):
                 ran.append(sql.split()[0])
+                if fails and sql.split()[0] == "SELECT":
+                    raise OSError("network error")
                 return []
 
             def close(self):
                 ran.append("closed")
 
-        with patch("app.server.connect", return_value=Connection()), patch.dict(os.environ, {"DATABASE_URL": "x"}):
+        pool = ConnectionPool(Connection)
+        with patch("app.server.connections", pool):
             app = create_app()
             with self.assertLogs(app.logger) as logs:
-                app.test_client().get("/api/rankings?direction=departure&cargo=false&sort=share")
-        self.assertEqual(ran, ["BEGIN", "SELECT", "ROLLBACK", "closed"])
+                app.test_client().get(self.ADDRESS)
+        return ran, pool, logs.output
+
+    def test_a_request_runs_in_one_transaction_and_keeps_the_connection(self):
+        ran, pool, logs = self.ask()
+        self.assertEqual(ran, ["BEGIN", "SELECT", "ROLLBACK"])
+        self.assertEqual(len(pool.idle), 1)
         # Connecting and querying are logged apart, so a slow one can be told from the other.
-        self.assertRegex(logs.output[0], r"database: /api/rankings\?.* connect [\d.]+ s, queries [\d.]+ s, close")
+        self.assertRegex(logs[0], r"database: /api/rankings\?.* connect [\d.]+ s, queries "
+                                  r"[\d.]+ s, close [\d.]+ s \(new connection\)")
+
+    def test_a_connection_that_failed_is_closed(self):
+        ran, pool, _ = self.ask(fails=True)
+        self.assertEqual((ran, pool.idle), (["BEGIN", "SELECT", "closed"], []))
 
 
 if __name__ == "__main__":

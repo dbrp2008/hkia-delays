@@ -21,6 +21,7 @@ from app.flight_number import normalise, plain, variants
 from app.incoming import BASED_HERE, incoming, through
 from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
+from app.pool import ConnectionPool
 from app.position import PositionFeed, track
 from app.returns import candidates, flown_out
 from app.saved_copy import SavedCopy
@@ -33,6 +34,9 @@ SITE = Path(__file__).resolve().parent.parent / "frontend" / "out"
 SLOW_SECONDS = 2    # a request that takes this long is written to the log
 LIST_SECONDS = 3600 # how old the list of flight numbers gets before it is renewed
 A_YEAR = 365 * 24 * 3600
+# The longest wait for the database. A kept connection can be lost without being
+# closed, and would otherwise leave a search waiting for ever.
+DATABASE_SECONDS = 10
 
 # "IN", not a join: one flight can be saved under "UA878" and "UA878D", and must
 # still be counted once.
@@ -122,24 +126,29 @@ TYPICAL = """
 """
 
 
+connections = ConnectionPool(
+    lambda: connect(os.environ["DATABASE_URL"].strip(), timeout=DATABASE_SECONDS))
+
+
 def database_query(sql, **params):
-    """Run one query and return dicts. One connection is shared per web request.
+    """Run one query and return dicts. One connection is used per web request.
 
     The request's queries run in one transaction. Without it, Neon's connection
     pooler can send a query's text and its values to different database sessions,
     so that searches made at the same moment fail.
     """
-    first = "db" not in g
-    if first:
+    if "db" not in g:
         started = monotonic()
-        g.db = connect(os.environ["DATABASE_URL"].strip())
+        g.db, g.db_kept = connections.begin()
         # Timed apart from the queries, to show which of the two is slow.
-        g.db_connect, g.db_queries = monotonic() - started, 0.0
+        g.db_connect, g.db_queries, g.db_broken = monotonic() - started, 0.0, False
         g.db_for = request.full_path.rstrip("?") if has_request_context() else g.get("job", "background")
     started = monotonic()
-    if first:
-        g.db.run("BEGIN READ ONLY")
-    rows = g.db.run(sql, **params)
+    try:
+        rows = g.db.run(sql, **params)
+    except Exception:
+        g.db_broken = True      # don't keep a connection that has just failed
+        raise
     g.db_queries += monotonic() - started
     names = [column["name"] for column in g.db.columns]
     return [dict(zip(names, row)) for row in rows]
@@ -172,12 +181,10 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         connection = g.pop("db", None)
         if connection is not None:
             started = monotonic()
-            try:
-                connection.run("ROLLBACK")     # nothing was written; this ends the transaction
-            finally:
-                connection.close()
-                app.logger.warning("database: %s connect %.2f s, queries %.2f s, close %.2f s",
-                                   g.db_for, g.db_connect, g.db_queries, monotonic() - started)
+            connections.give_back(connection, broken=g.db_broken)
+            app.logger.warning("database: %s connect %.2f s, queries %.2f s, close %.2f s (%s connection)",
+                               g.db_for, g.db_connect, g.db_queries, monotonic() - started,
+                               "kept" if g.db_kept else "new")
 
     @app.before_request
     def start_clock():

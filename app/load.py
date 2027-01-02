@@ -102,8 +102,11 @@ def encryption_settings():
     return ssl.create_default_context()
 
 
-def connect(url):
-    """Open an encrypted connection from a postgresql://... address."""
+def connect(url, timeout=None):
+    """Open an encrypted connection from a postgresql://... address.
+
+    timeout: seconds to wait for a reply before giving up, or None to wait.
+    """
     import pg8000.native   # written in pure Python, so there is no DLL to load
 
     parts = urlsplit(url)
@@ -111,7 +114,7 @@ def connect(url):
         user=unquote(parts.username), password=unquote(parts.password),
         host=parts.hostname, port=parts.port or 5432,
         database=parts.path.lstrip("/"),
-        ssl_context=encryption_settings())
+        ssl_context=encryption_settings(), timeout=timeout)
 
 
 def main():
