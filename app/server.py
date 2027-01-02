@@ -50,10 +50,11 @@ FLIGHT_ROWS = """
 PLAIN = r"regexp_replace(flight_no, '([0-9])[A-Z]$', '\1')"
 
 
+# Every flight with enough records, for all four rankings lists at once.
 # greatest() counts an early flight as 0. The FILTER matters: without it, a flight
 # with no time (such as a cancelled one) would also count as 0.
 RANKING_ROWS = f"""
-    SELECT {PLAIN} AS flight_no,
+    SELECT direction, is_cargo, {PLAIN} AS flight_no,
            count(delay_minutes) AS counted,
            count(*) FILTER (WHERE delay_minutes >= 15) AS late15,
            count(*) FILTER (WHERE delay_minutes >= 30) AS late30,
@@ -61,8 +62,8 @@ RANKING_ROWS = f"""
                 FILTER (WHERE delay_minutes IS NOT NULL))::float AS average,
            mode() WITHIN GROUP (ORDER BY array_to_string(places, ', ')) AS place
     FROM flights
-    WHERE direction = :direction AND is_cargo = :cargo AND service_date >= :since
-    GROUP BY 1
+    WHERE service_date >= :since
+    GROUP BY 1, 2, 3
     HAVING count(delay_minutes) >= :minimum
 """
 
@@ -443,10 +444,8 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         if (direction not in ("departure", "arrival") or cargo not in ("true", "false")
                 or sort not in ("share", "average")):
             return jsonify(error="format"), 400
-        rows = query(RANKING_ROWS, direction=direction, cargo=cargo == "true",
-                     since=since(), minimum=MIN_RANKED)
-        rows = [{**row, "place": route(row["place"].split(", "), direction, airports)} for row in rows]
-        worst, best = rank(rows, sort)
+        rows = saved_rankings.get()[direction, cargo == "true"]
+        worst, best = rank(rows, sort)      # the sort is done here, from the same rows
         return jsonify(ranked=len(rows), minimum=MIN_RANKED, worst=worst, best=best)
 
     def load_numbers():
@@ -455,6 +454,17 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
             way = "to" if row["direction"] == "departure" else "from"
             cities = route(row["place"].split(", "), row["direction"], airports)
             found.append([" ".join(split(row["number"])), f"{way} {cities}"])
+        return found
+
+    def load_rankings():
+        """The flights that can be ranked, as {(direction, cargo): rows}."""
+        found = {(direction, cargo): [] for direction in ("departure", "arrival")
+                 for cargo in (False, True)}
+        for row in query(RANKING_ROWS, since=since(), minimum=MIN_RANKED):
+            row = dict(row)
+            direction, cargo = row.pop("direction"), row.pop("is_cargo")
+            row["place"] = route(row["place"].split(", "), direction, airports)
+            found[direction, cargo].append(row)
         return found
 
     def load_summary():
@@ -487,6 +497,8 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
     # while the visitor is still typing their flight number.
     saved_summary = SavedCopy(on_its_own(load_summary, "refresh of summary"))
     saved_numbers = SavedCopy(on_its_own(load_numbers, "refresh of numbers"), max_age=LIST_SECONDS)
+    # The records change once a day, so an hour-old copy is as good as a new one.
+    saved_rankings = SavedCopy(on_its_own(load_rankings, "refresh of rankings"), max_age=LIST_SECONDS)
 
     @app.get("/api/summary")
     def summary():
@@ -538,6 +550,7 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         # would never let it sleep.
         saved_summary.fill_soon()
         saved_numbers.fill_soon()
+        saved_rankings.fill_soon()
         return send_from_directory(SITE, "index.html")
 
     @app.get("/<path:path>")

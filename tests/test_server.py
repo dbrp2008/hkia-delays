@@ -129,8 +129,9 @@ class FlightEndpointTest(unittest.TestCase):
         self.assertEqual(self.get("/api/flight?number=hello", []).status_code, 400)
 
 
-def ranked(number, late30, average, counted=40, late15=None):
-    return {"flight_no": number, "counted": counted, "late30": late30,
+def ranked(number, late30, average, counted=40, late15=None, direction="departure", cargo=False):
+    return {"direction": direction, "is_cargo": cargo,
+            "flight_no": number, "counted": counted, "late30": late30,
             "late15": late30 if late15 is None else late15,
             "average": average, "place": "LAX"}
 
@@ -156,6 +157,23 @@ class RankingsEndpointTest(unittest.TestCase):
 
     def test_bad_choice_is_rejected(self):
         self.assertEqual(self.get("luck").status_code, 400)
+
+    def test_one_read_answers_every_list(self):
+        asked = []
+        rows = [*self.ROWS, ranked("XX 9", 30, 60.0, direction="arrival", cargo=True)]
+
+        def query(sql, **params):
+            asked.append(sql)
+            return rows
+
+        client = create_app(query).test_client()
+        address = "/api/rankings?direction={}&cargo={}&sort={}"
+        departures = client.get(address.format("departure", "false", "share")).get_json()
+        cargo = client.get(address.format("arrival", "true", "average")).get_json()
+        none = client.get(address.format("arrival", "false", "share")).get_json()
+        self.assertEqual((departures["ranked"], cargo["ranked"], none["ranked"]), (3, 1, 0))
+        self.assertEqual(cargo["worst"][0]["flight_no"], "XX 9")
+        self.assertEqual(len(asked), 1)
 
 
 class NoWarnings:
@@ -289,10 +307,10 @@ class SummaryTest(unittest.TestCase):
                 client = create_app(query, warnings=NoWarnings()).test_client()
                 for _ in range(3):              # a timer visits "/" again and again
                     client.get("/").close()
-                self.assertEqual(len(asked), 2)     # the figures and the number list, once each
+                self.assertEqual(len(asked), 3)     # figures, number list, rankings: once each
                 reply = client.get("/api/summary").get_json()
         self.assertEqual((reply["date"], reply["late30"]), ("2026-01-01", 1))
-        self.assertEqual(len(asked), 3)             # a visitor's request renews the figures
+        self.assertEqual(len(asked), 4)             # a visitor's request renews the figures
 
 
 class Now:
