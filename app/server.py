@@ -4,13 +4,12 @@ Run from the project folder:  python -m app.server
 """
 import os
 import re
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
 
-from flask import Flask, g, jsonify, request, send_from_directory
+from flask import Flask, g, has_request_context, jsonify, request, send_from_directory
 
 from app import preview
 from app.airline_codes import load as load_airline_codes, two_letter
@@ -24,6 +23,7 @@ from app.live import FEED_NAMES, LiveFeed, find
 from app.load import connect
 from app.position import PositionFeed, track
 from app.returns import candidates, flown_out
+from app.saved_copy import SavedCopy
 from app.suggest import for_typing, split, suggestions
 from app.stats import FEW, MIN_RANKED, rank, summarise
 from app.warnings_hko import Warnings
@@ -31,7 +31,8 @@ from collect import DAYS_BACK, HKT
 
 SITE = Path(__file__).resolve().parent.parent / "frontend" / "out"
 SLOW_SECONDS = 2    # a request that takes this long is written to the log
-LIST_SECONDS = 3600 # how long the list of flight numbers is reused
+LIST_SECONDS = 3600 # how old the list of flight numbers gets before it is renewed
+A_YEAR = 365 * 24 * 3600
 
 # "IN", not a join: one flight can be saved under "UA878" and "UA878D", and must
 # still be counted once.
@@ -133,7 +134,7 @@ def database_query(sql, **params):
         g.db = connect(os.environ["DATABASE_URL"].strip())
         # Timed apart from the queries, to show which of the two is slow.
         g.db_connect, g.db_queries = monotonic() - started, 0.0
-        g.db_for = request.full_path.rstrip("?")
+        g.db_for = request.full_path.rstrip("?") if has_request_context() else g.get("job", "background")
     started = monotonic()
     if first:
         g.db.run("BEGIN READ ONLY")
@@ -187,9 +188,6 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         if seconds >= SLOW_SECONDS:
             app.logger.warning("slow: %s took %.1f s", request.full_path, seconds)
         return response
-
-    listed = {"until": 0.0, "numbers": []}     # the list behind /api/numbers
-    listing = threading.Lock()
 
     def since():
         # The page says "last 3 months", so older rows are not counted.
@@ -386,16 +384,8 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
     # waits for the database.
     @app.get("/api/numbers")
     def numbers():
-        with listing:
-            if monotonic() >= listed["until"]:
-                found = []
-                for row in for_typing(query(KNOWN_NUMBERS, since=since())):
-                    way = "to" if row["direction"] == "departure" else "from"
-                    cities = route(row["place"].split(", "), row["direction"], airports)
-                    found.append([" ".join(split(row["number"])), f"{way} {cities}"])
-                listed.update(until=monotonic() + LIST_SECONDS, numbers=found)
         # The codes let "CPA5" be matched the same way as "CX5".
-        reply = jsonify(numbers=listed["numbers"], codes=airline_codes)
+        reply = jsonify(numbers=saved_numbers.get(), codes=airline_codes)
         reply.cache_control.max_age = LIST_SECONDS
         return reply
 
@@ -459,15 +449,23 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         worst, best = rank(rows, sort)
         return jsonify(ranked=len(rows), minimum=MIN_RANKED, worst=worst, best=best)
 
-    @app.get("/api/summary")
-    def summary():
+    def load_numbers():
+        found = []
+        for row in for_typing(query(KNOWN_NUMBERS, since=since())):
+            way = "to" if row["direction"] == "departure" else "from"
+            cities = route(row["place"].split(", "), row["direction"], airports)
+            found.append([" ".join(split(row["number"])), f"{way} {cities}"])
+        return found
+
+    def load_summary():
+        """The latest day's departures in a few figures, or None with no records."""
         rows = query(
             "SELECT service_date, scheduled_time, delay_minutes, cancelled FROM flights "
             "WHERE direction = 'departure' AND NOT is_cargo AND service_date = "
             "(SELECT max(service_date) FROM flights "
             " WHERE direction = 'departure' AND NOT is_cargo)")
         if not rows:
-            return jsonify(error="empty"), 404
+            return None
         figures = summarise(rows)
         del figures["recent"]
         # A recent day is fetched again each run, so say how much is still to come.
@@ -475,7 +473,27 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         recent = day >= datetime.now(HKT).date() - timedelta(days=REFRESH_DAYS)
         figures["pending"] = sum(1 for r in rows if recent and r["delay_minutes"] is None
                                  and not r["cancelled"])
-        return jsonify(date=rows[0]["service_date"].isoformat(), **figures)
+        return {"date": rows[0]["service_date"].isoformat(), **figures}
+
+    def on_its_own(load, job):
+        """So that load() can run in the background, with its own database connection."""
+        def run():
+            with app.app_context():
+                g.job = job
+                return load()
+        return run
+
+    # Every summary request renews the copy. That also wakes a sleeping database
+    # while the visitor is still typing their flight number.
+    saved_summary = SavedCopy(on_its_own(load_summary, "refresh of summary"))
+    saved_numbers = SavedCopy(on_its_own(load_numbers, "refresh of numbers"), max_age=LIST_SECONDS)
+
+    @app.get("/api/summary")
+    def summary():
+        figures = saved_summary.get()
+        if figures is None:
+            return jsonify(error="empty"), 404
+        return jsonify(figures)
 
     def from_a_robot():
         """Is this an app fetching the page to draw a link preview?"""
@@ -516,10 +534,21 @@ def create_app(query=database_query, live_feed=None, warnings=None, positions=No
         # A timer visits "/" every few minutes to keep the server awake. That also
         # keeps the weather warnings fresh, so visitors don't wait for them.
         warnings.refresh_soon()
+        # Only the first time after a start: asking the database every few minutes
+        # would never let it sleep.
+        saved_summary.fill_soon()
+        saved_numbers.fill_soon()
         return send_from_directory(SITE, "index.html")
 
     @app.get("/<path:path>")
     def site(path):
+        # Next puts a code made from the contents in these names, so a changed file
+        # gets a new name and a browser can keep its copy without asking again.
+        # Everything else, the page included, is sent as "no-cache": check first.
+        if path.startswith("_next/static/"):
+            reply = send_from_directory(SITE, path, max_age=A_YEAR)
+            reply.cache_control.immutable = True
+            return reply
         return send_from_directory(SITE, path)
 
     return app

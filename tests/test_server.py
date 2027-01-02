@@ -171,12 +171,28 @@ class SharedAddressTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:     # stands in for the built page
             Path(folder, "index.html").write_text("the page", encoding="utf-8")
             with patch("app.server.SITE", Path(folder)):
-                client = create_app(query=None, warnings=NoWarnings()).test_client()
+                client = create_app(query=lambda sql, **params: [], warnings=NoWarnings()).test_client()
                 for address in ("/", "/flight/EK383", "/flight/UA821/to", "/rankings"):
                     with self.subTest(address=address), client.get(address) as reply:
                         self.assertEqual((reply.status_code, reply.get_data()), (200, b"the page"))
                 with client.get("/nothing-here") as reply:
                     self.assertEqual(reply.status_code, 404)
+
+    def test_the_page_is_checked_each_time_and_its_files_are_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "index.html").write_text("the page", encoding="utf-8")
+            Path(folder, "_next", "static").mkdir(parents=True)
+            Path(folder, "_next", "static", "a1b2.css").write_text("body {}", encoding="utf-8")
+            with patch("app.server.SITE", Path(folder)):
+                client = create_app(query=lambda sql, **params: [], warnings=NoWarnings()).test_client()
+                for address in ("/", "/flight/EK383", "/index.html"):
+                    with self.subTest(address=address), client.get(address) as reply:
+                        self.assertEqual(reply.headers["Cache-Control"], "no-cache")
+                with client.get("/_next/static/a1b2.css") as reply:
+                    self.assertEqual(reply.headers["Cache-Control"], "public, max-age=31536000, immutable")
+                # A file that is missing must not be remembered as missing.
+                with client.get("/_next/static/gone.css") as reply:
+                    self.assertEqual((reply.status_code, reply.headers.get("Cache-Control")), (404, None))
 
 
 class Board:
@@ -253,6 +269,37 @@ class LinkPreviewTest(unittest.TestCase):
         rows = [row(d, 90 if d < 5 else 0) for d in range(20)]
         page = self.fetch("facebookexternalhit/1.1", rows, Board(status="Dep 13:20"))
         self.assertIn("<title>XX 101: 30+ min late 25% of the time</title>", page)
+
+
+@unittest.skipIf(create_app is None, "Flask not installed")
+class SummaryTest(unittest.TestCase):
+    def test_opening_the_home_page_fetches_the_figures_once(self):
+        asked = []
+
+        def query(sql, **params):
+            asked.append(sql)
+            if "max(service_date)" not in sql:
+                return []
+            return [{"service_date": date(2026, 1, 1), "scheduled_time": time(9, 0),
+                     "delay_minutes": 40, "cancelled": False}]
+
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "index.html").write_text("the page", encoding="utf-8")
+            with patch("app.server.SITE", Path(folder)), patch("app.saved_copy.threading.Thread", Now):
+                client = create_app(query, warnings=NoWarnings()).test_client()
+                for _ in range(3):              # a timer visits "/" again and again
+                    client.get("/").close()
+                self.assertEqual(len(asked), 2)     # the figures and the number list, once each
+                reply = client.get("/api/summary").get_json()
+        self.assertEqual((reply["date"], reply["late30"]), ("2026-01-01", 1))
+        self.assertEqual(len(asked), 3)             # a visitor's request renews the figures
+
+
+class Now:
+    """Stands in for a thread: runs the work at once, so the test can count it."""
+
+    def __init__(self, target, daemon):
+        self.start = target
 
 
 @unittest.skipIf(create_app is None, "Flask not installed")
