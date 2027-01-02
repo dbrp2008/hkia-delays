@@ -118,6 +118,7 @@ export function FlightDetails({ flight, onPick, children }: Props & { children: 
       fewRecords={airline !== null}
       noRecords={stats.counted === 0}
       incoming={flight.incoming}
+      sameNumber={flight.incoming?.flight_no === flight.flight_no}
       live={live}
       inbound={inbound}
       airborne={airborne}

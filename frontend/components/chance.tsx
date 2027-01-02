@@ -10,6 +10,7 @@ type Props = {
   fewRecords: boolean
   noRecords: boolean // not one past time for this flight
   incoming: Incoming | null
+  sameNumber: boolean // the incoming flight is this number's first leg
   live: Live | "failed" | null // this flight
   inbound: Live | "failed" | null // the flight that brings its plane
   airborne: boolean // this flight is in the air, or should be
@@ -129,6 +130,13 @@ export function firstPartLanded(
   return entry ? GONE.includes(entry.state) : landing < arrival.today
 }
 
+// What the airport says about the incoming flight: "is expected 3 h 4 min late".
+function runningBy(arrival: Entry) {
+  const minutes = arrival.arrival_minutes!
+  const off = minutes >= 5 ? `${duration(minutes)} late` : minutes <= -5 ? `${duration(-minutes)} early` : "on time"
+  return `${arrival.state === "expected" ? "is expected" : arrival.state} ${off}`
+}
+
 // Rounded to the nearest 5%: the method isn't precise enough for more.
 const rounded = (chance: number) => Math.round(chance * 20) / 20
 
@@ -166,7 +174,7 @@ const LEVELS = [
   },
 ]
 
-export function Chance({ direction, chance, fewRecords, noRecords, incoming, live, inbound, airborne, position }: Props) {
+export function Chance({ direction, chance, fewRecords, noRecords, incoming, sameNumber, live, inbound, airborne, position }: Props) {
   const departure = direction === "departure"
   let shown = chance // the number the box is about
   let delayed = false // already late, so there is nothing left to estimate
@@ -208,10 +216,14 @@ export function Chance({ direction, chance, fewRecords, noRecords, incoming, liv
           const left = minutesBetween(`${arrival.date}T${arrival.scheduled}`, scheduled) - arrival.arrival_minutes
           const band = incoming.edges.filter((edge) => left >= edge).length
           shown = incoming.chances[band]
+          const bringer = sameNumber
+            ? "this flight's first leg"
+            : `${incoming.flight_no}, which probably brings the plane,`
           note =
+            `${dayName(next.date, board.today)}: ${bringer} ${runningBy(arrival)}` +
             (left >= 0
-              ? `${dayName(next.date, board.today)}: the incoming flight leaves the plane ${duration(left)} on the ground.`
-              : `${dayName(next.date, board.today)}: the incoming flight gets in ${duration(-left)} after this one is due out.`) +
+              ? `, leaving ${duration(left)} on the ground.`
+              : ` and gets in ${duration(-left)} after this one is due out.`) +
             ` Before today's times it was ${about(chance).toLowerCase()}.`
         }
       }
